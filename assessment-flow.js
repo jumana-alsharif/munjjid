@@ -301,6 +301,7 @@ function read(seq){
    case 'meet':a=q('monthly');if(intersects(a,'1','2','3'))t(35);if(a.includes('3'))v(26);break
    case 'board':
     a=q('board');if(intersects(a,'1','2')){t(26);hard()}if(intersects(a,'3','4','5'))t(36);if(intersects(a,'3','4'))x.delay=true
+    if(a.includes('8'))t(35)
     if(!x.main.length)askMore('لم يتّضح موضع التعثّر بين المجلس والإدارة.')
     break
    case 'metric':
@@ -403,13 +404,14 @@ function read(seq){
     break
    case 'pay':
     a=only('payQ')
-    if(a==='1'||a==='3'){
+    if(a==='1'||a==='3'||a==='5'){
       const p=only('payStep')
       if(p==='1')approval(x)
       else if(p==='2')t(36)
       else if(p==='3'){if(!auditScope())return;v(36)}
+      else if(p==='6'){v(36);n('نراجع اختلاف خطوة السداد بين الحالات.')}
       else {v(36);n('نراجع آخر خطوة معلومة في الصرف.')}
-      if(a==='3'&&x.state!=='out')mark(x,'أيّ تقييم لكفاية السيولة في الدفعات التي لم يتوفّر لها المبلغ.')
+      if((a==='3'||a==='5')&&x.state!=='out')mark(x,'أيّ تقييم لكفاية السيولة في الدفعات التي لم يتوفّر لها المبلغ.')
     }else if(a==='2'){
        x.delay=false;if(!auditScope())return;v(36);x.condition='payment';n('لم يتوفّر المبلغ في أيّ موعد. نتحقّق من وجود مسألة إجرائية مستقلّة. تقدير كفاية السيولة خارج الخدمة.')
     }else askMore('نستوضح توفّر المبلغ عند الاستحقاق. الرصيد وحده لا يحسم الإتاحة.')
@@ -423,6 +425,7 @@ function read(seq){
    case 'buy':
     a=only('buyQ')
     if(['1','3'].includes(a))t(36)
+    else if(a==='7'&&x.wording){if(!auditScope())return;v(36);n('نراجع الاختلاف الذي وصفتموه في التوريد.')}
     else if(a==='5'||a==='7')askMore('نحتاج معرفة آخر خطوة في طلب الشراء.')
     else {if(!auditScope())return;v(36);n('لا يعني تأخّر المورّد وجود خلل داخلي.')}
     break
@@ -665,7 +668,8 @@ function read(seq){
     processSelection(ids)
     if(issues.some(viable)&&ask('extend',null,issues.every(x=>['unknownState','problemSignal'].includes(x.key))?{
       t:'هل تريدون مراجعة عامة للعمل لأن الموضوع لم يتّضح بعد؟',
-      a:[['no','لا، يكفي ما ذكرناه حتى الآن.'],['yes','نعم، نريد مراجعة عامة.']]
+      note:'إن اخترتم نعم، نضيف أسئلة قصيرة عن أهداف العمل وطريقته ثم تظهر الخلاصة.',
+      a:[['no','لا، لا نريد مراجعة عامة الآن.'],['yes','نعم، نريد مراجعة عامة.']]
     }:{})[0]==='yes')wide()
   }
   const can=()=>issues.filter(viable)
@@ -676,7 +680,7 @@ function read(seq){
      result.context=hist.at(-1).labels
      result.openContext=intersects(growth,'2','5','7')
     if(intersects(growth,'3','4')&&!redundant){
-      const x=item('grew',growth.includes('4')?Q.growth.a[3][1]:Q.growth.a[2][1])
+      const x=item('grew',Q.growth.a.find(o=>o[0]===(growth.includes('4')?'4':'3'))[1])
       x.axis=25;x.condition='growth';maybe(x,7);x.notes.push('نراجع الصعوبة التي ظهرت بعد النمو فقط. النمو وحده لا يحدّد بندًا.');x.state='verify';add(x)
     }
     if(can().some(x=>x.mode==='now')){
@@ -777,9 +781,10 @@ function describe(x){
    const label=b=>h.labels[b]
    const isDetail=['roles','roleDetail','volQ','skillsQ','resultFocus','metricFocus','startQ','hiringQ','keepQ','set_time','set_trust','set_safe','set_change','systemQ','trustQ','infoQ','continuityQ','handoffQ','reportQ','complaintQ','timeReason','reachQ','direction','fairArea','gapQ','resourcesQ','demandQ','monthly','rollout','risk'].includes(h.key)
    let labels=h.labels.filter(t=>t!==x.tx)
+   if(h.text){const ids=[...(otherOptions[h.key]||[])];if(h.key==='effects')ids.push('other');if(h.key==='otherKind')ids.push('1','2','3','4');labels=h.labels.filter((t,i)=>t!==x.tx&&!ids.includes(h.answer[i]))}
    if(!labels.length)continue
    if(h.key==='payQ'){
-    facts.push(({'1':'كان المبلغ كاملًا متاحًا عند حلول الموعد في كل مرّة.','2':'لم يتوفّر المبلغ كاملًا عند حلول الموعد في أيّ مرّة.','3':'توفّر المبلغ كاملًا في بعض المواعيد فقط.','4':'لا نعرف هل توفّر المبلغ عند حلول الموعد.'})[h.answer[0]])
+    facts.push(({'1':'كان المبلغ كاملًا متاحًا عند حلول الموعد في كل مرّة.','2':'لم يتوفّر المبلغ كاملًا عند حلول الموعد في أيّ مرّة.','3':'توفّر المبلغ كاملًا في بعض المواعيد فقط.','5':'توفّر المبلغ كاملًا في معظم المواعيد.','4':'لا نعرف هل توفّر المبلغ عند حلول الموعد.'})[h.answer[0]])
    }else if(h.key==='privacyQ'){
     facts.push(({'1':'نريد الوقاية من فقدان المعلومات أو كشفها.','2':'وقعت حادثة تتعلّق بالمعلومات أو نشتبه في وقوعها.','3':'لم نحدّد بعد طبيعة القلق بشأن المعلومات.'})[h.answer[0]])
    }else if(h.key==='approver'&&h.answer[0]==='1')facts.push('كان هناك بديل مخوّل يستطيع اعتماد الطلب في الوقت المطلوب.')
@@ -809,7 +814,8 @@ function summary(m,team={}){
  }
  const group=Object.values(status)
  const notes=(m.goals||[]).map(y=>y.title+' · '+y.label)
- if(m.context.length&&!m.context.includes(Q.growth.a[5][1]))notes.push(...m.context.map(v=>v===Q.growth.a[6][1]?'لم تتّضح طريقة العمل الحالية.':v))
+ const growthNo=Q.growth.a.find(o=>o[0]==='6')?.[1],growthUnknown=Q.growth.a.find(o=>o[0]==='7')?.[1]
+ if(m.context.length&&!m.context.includes(growthNo))notes.push(...m.context.map(v=>v===growthUnknown?'لم تتّضح طريقة العمل الحالية.':v))
  const intro=group.length?'':m.goalObservation||m.openContext?
    'لم تختاروا موضوعًا لمراجعته. تظهر ملاحظاتكم أدناه، ويمكنكم تعديل اختياراتكم إذا أردتم التوسّع في أحدها.':
    'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'

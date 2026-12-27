@@ -430,7 +430,7 @@ test('سؤال توسيع المراجعة يتغيّر إذا لم يتحدد �
   const vague=visit(['start','focus'],['menu','uncertain'],['unclear','unknown'],['intent','study'])
   assert.equal(vague.next.key,'extend')
   assert.match(vague.next.t,/مراجعة عامة للعمل/)
-  assert.equal(vague.next.a.find(([k])=>k==='no')[1],'لا، يكفي ما ذكرناه حتى الآن.')
+  assert.equal(vague.next.a.find(([k])=>k==='no')[1],'لا، لا نريد مراجعة عامة الآن.')
   const {summary}=visit(['start','focus'],['menu','uncertain'],['unclear','unknown'],['intent','study'],['extend','no'],['growth','7'])
   assert.equal(summary.listed.find(x=>x.key==='unknownState').label,'لم يتّضح بعد موضع الصعوبة.')
   const normal=visit(...focus('miss'),['intent','study'],['miss/resultFocus','1'])

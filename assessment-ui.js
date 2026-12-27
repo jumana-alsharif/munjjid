@@ -129,7 +129,7 @@ function renderQuestion(model){
 // The public page has no team decision, booking or pricing step.
 const outcomes={
  review:{title:'موضوعات تستحق المراجعة',step:'يمكن لفريق مُنجد مراجعة هذه الموضوعات معكم لتحديد مدى ملاءمة التشخيص.'},
- ask:{title:'ما يحتاج إلى توضيح',step:'قد يفيدكم لقاء استيضاح مجاني قصير مع فريق مُنجد لتحديد ما تحتاجونه ومدى ملاءمة الخدمة.'},
+ ask:{title:'ما يحتاج إلى توضيح',step:'قد يفيدكم لقاء استيضاح مجاني قصير (جلسة لفهم المطلوب) مع فريق مُنجد لتحديد ما تحتاجونه ومدى ملاءمة الخدمة.'},
  out:{title:'خارج نطاق التشخيص',step:'يمكنكم الاستعانة بمختصّ عند الحاجة في الجوانب الخارجة عن نطاق التشخيص.'},
  later:{title:'مؤجّل باختياركم',step:'لم نقيّم هذه الموضوعات. يمكنكم تعديل اختياراتكم من «مراجعة الإجابات وتعديلها» أدناه للعودة إليها.'},
  none:{title:'لا تظهر حاجة الآن',step:'لا تشير هذه الواقعة وحدها إلى حاجة لتشخيص أعمق.'}
@@ -169,14 +169,14 @@ function renderSummary(model){
  return '<article class="q-card">'+
   '<div class="q-top"><span class="eyebrow">التشخيص المجاني</span><span class="q-step">الخلاصة</span></div>'+
   '<h2 class="q-title" id="q-title" tabindex="-1">خلاصة إجاباتكم</h2>'+
-  '<p class="result-lead">هذه قراءة أولية لما ذكرتموه، وليست تشخيصًا نهائيًا. لم تُرسل إجاباتكم إلى الفريق.</p>'+
+  '<p class="result-lead">هذه قراءة أولية لما ذكرتموه، وليست تشخيصًا نهائيًا. لا تُرسل إجاباتكم إلى الفريق من هذه الصفحة.</p>'+
   safety+
   (model.hiddenDescription?'<p class="hint">حجبنا الوصف المكتوب عن الخلاصة والطباعة لحماية الخصوصية.</p>':'')+
   '<div class="result-section">'+main+'</div>'+
   (extras.length?'<div class="result-extras">'+extras.join('')+'</div>':'')+
   (nextSteps?'<section class="next-step"><h3>الخطوة التالية</h3>'+nextSteps+'</section>':'')+
   '<details class="answers-review"><summary><span>مراجعة الإجابات وتعديلها</span><span class="hint">عدد الأسئلة '+ar(model.hist.length)+'</span></summary><div class="answers-body"><ol class="answers-list">'+(answers||'<li>لا توجد إجابات.</li>')+'</ol></div></details>'+
-  '<div class="summary-cta no-print"><p>يمكنكم طباعة الخلاصة قبل مغادرة الصفحة؛ لا تُحفظ الإجابات بعد إعادة تحميلها. لمتابعة ما ظهر مع فريق مُنجد، احتفظوا بهذه الخلاصة وابدؤوا من صفحة الخدمات.</p><a class="btn" href="index.html#services">العودة إلى الخدمات</a></div>'+
+  '<div class="summary-cta no-print"><p>يمكنكم طباعة الخلاصة قبل مغادرة الصفحة؛ لا تُحفظ الإجابات بعد إعادة تحميلها. لمتابعة ما ظهر مع فريق مُنجد، اطبعوا الخلاصة وابدؤوا من صفحة الخدمات.</p><a class="btn" href="index.html#services">العودة إلى صفحة الخدمات</a></div>'+
   '<div class="actions no-print"><div class="actions-main"><button type="button" class="btn-outline" data-action="back">تعديل آخر إجابة</button></div><div class="actions-secondary"><button type="button" class="btn-outline" data-action="print">طباعة الخلاصة</button><button type="button" class="btn-link" data-action="restart">إعادة البدء</button></div></div>'+
  '</article>';
 }
