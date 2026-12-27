@@ -109,3 +109,138 @@ test('إذا ظهر موضوع حساس لاحقًا يُحجب الوصف عن 
   assert.ok(!JSON.stringify([model.hist,summary]).includes('وصف شخصي'))
   assert.deepEqual(flow.read(history.slice(0,-1)).hist, first.model.hist)
 })
+
+test('الفحص الفني أو التنفيذ يبقى خارج التشخيص عند التردد في فائدة الجزء التنظيمي', () => {
+  for (const [topic,org,external,mix] of [
+    ['set_safe','follow','inspect','safetyMix'],
+    ['set_change','plan','implement','implementMix']
+  ]) {
+    const entry = [...focus(topic),[topic+'/'+topic,[org,external]]]
+    const {summary} = visit(...entry,[topic+'/'+mix,'unknown'],...finish)
+    assert.equal(summary.listed.find(x=>x.key===topic+'.'+external)?.state,'out')
+    assert.equal(summary.listed.find(x=>x.key===topic+'.'+org)?.state,'ask')
+    const accepted = visit(...entry,[topic+'/'+mix,'org'])
+    assert.equal(accepted.summary.listed.find(x=>x.state==='review')?.partial,false)
+    const onlyExternal = visit(...entry,[topic+'/'+mix,'special'])
+    assert.ok(onlyExternal.model.done && onlyExternal.summary.listed.every(x=>x.state==='out'))
+  }
+})
+
+const absentApprover = [...focus('approval'), study, ['approval/waitQ','2'], ...finish]
+test('يُفحص توزيع المسؤوليات مرة عند تأخّر الإحالة أو تجاوز المهلة فقط', () => {
+  for (const choice of ['1','2','3','4','5','6']) {
+    const steps = [...absentApprover,noEffects,['approval/approver','1'],['approval/refer',choice]]
+    if (['2','3'].includes(choice)) steps.push(['roles','6'])
+    const {model} = visit(...steps)
+    assert.ok(model.done)
+    assert.equal(model.hist.filter(h=>h.key==='effects').length,1)
+  }
+  for (const effect of ['cost','unknown','quality','effort','delay','both']) {
+    const {next} = visit(...absentApprover,['effects',effect])
+    assert.equal(next?.key, ['effort','delay','both'].includes(effect)?'roles':undefined)
+  }
+})
+
+test('حسم الأولويات مع مشكلة أخرى لا ينسب للأولويات أثرًا عامًا أو فحصًا مستقلًا', () => {
+  for (const effect of ['none','unknown','quality']) {
+    const {model,summary} = visit(...focus('priority','delivery'),study,['priority/priorityQ','1'],
+      ...finish,['effects',effect],['roles','6'])
+    assert.equal(summary.listed.find(x=>x.key==='priority').state,effect==='none'?'none':'ask')
+    assert.equal(summary.listed.find(x=>x.key==='delivery').state,'review')
+    assert.deepEqual(model.issues.find(x=>x.key==='priority').verify,[])
+  }
+  const single = visit(...focus('priority'),study,['priority/priorityQ','4'],...finish,['effects','quality'])
+  assert.equal(single.summary.listed[0].state,'review')
+})
+
+test('عدم معرفة التفاصيل لا يلغي وقوع صعوبة حالية ولا يحوّل الخطر إلى واقعة', () => {
+  for (const [key,choice,followup] of [
+    ['set_time','short','timeReason'],['set_change','stuck','rollout'],['set_trust','fair','fairArea']
+  ]) {
+    const lead = key==='set_change'?focus(key):[...focus(key),study]
+    const {next} = visit(...lead,[key+'/'+key,choice],[key+'/'+followup,'unknown'],...finish)
+    assert.equal(next?.key,'effects',choice)
+    const combination = visit(...lead,[key+'/'+key,[choice,{set_change:'plan',set_trust:'speak',set_time:'timeOther'}[key]]],
+      [key+'/'+followup,'unknown'],...finish)
+    assert.equal(combination.next?.key,'effects')
+  }
+  assert.ok(visit(...focus('set_change'),['set_change/set_change','plan'],...finish).model.done)
+  assert.ok(visit(...focus('risk'),study,['risk/risk','3'],...finish).model.done)
+})
+
+test('عدم تجاوز مهلة الموافقة لا ينفي تأخر السداد المصرح به', () => {
+  const pay = [...focus('pay'),['pay/scope','study'],['pay/payQ','1'],['pay/payStep','1'],['pay/waitQ','2']]
+  const {model,summary} = visit(...pay,...finish,noEffects,['pay/approver','1'],['pay/refer','4'],['roles','6'])
+  assert.equal(summary.listed[0].state,'ask')
+  assert.deepEqual(model.issues[0].main,[])
+})
+
+test('لا يمكن تأجيل آخر موضوع بعد التأجيل من داخل الأسئلة', () => {
+  const {next,history} = visit(...focus('miss','decline'),study,['miss/resultFocus',[],{defer:true}])
+  assert.equal(next.id,'decline/resultFocus')
+  assert.equal(next.defer,false)
+  assert.throws(()=>flow.submit(history,[],{defer:true}))
+  const kept = visit(...focus('miss','decline'),study,['miss/resultFocus','3'])
+  assert.equal(kept.next.defer,true)
+})
+
+test('لمن يصعب عليه تحديد المشكلة تأجيل موقف مع الاحتفاظ باسمه وعدم احتساب أثره', () => {
+  const {model,summary} = visit(...focus('uncertain'),
+    ['unclear',['shortSign','risk'],{parked:['shortSign']}],study,['risk/risk','2'],...finish)
+  assert.equal(model.done,true)
+  assert.equal(summary.listed.find(x=>x.key==='workCrowd')?.state,'later')
+  assert.ok(!model.hist.some(h=>h.key==='effects'))
+  const ui=page()
+  ui.answer('focus');ui.answer('uncertain');ui.choose('missing');ui.choose('delivery')
+  ui.click('toggle-park','missing');ui.answer()
+  ui.click('back')
+  assert.ok(ui.html.includes('class="park-chip parked"'))
+  ui.answer();ui.answer('study');ui.answer('no');ui.answer('6');ui.answer('none');ui.answer('6')
+  assert.ok(ui.html.includes('مؤجّل باختياركم'))
+  assert.ok(!ui.html.includes('missing'))
+})
+
+test('السؤال التفصيلي يستبعد موضوعًا مستقلًا سبق اختياره أو تأجيله دون إسقاط الإجابة الأخرى', () => {
+  for (const [parent,topic,detail,duplicate] of [
+    ['info','track','infoQ','6'],['info','privacy','infoQ','7'],['keep','retentionRisk','keepQ','5']
+  ]) {
+    const steps=[['start','focus'],['menu',[parent,topic],{parked:[topic]}],study]
+    const prompt=visit(...steps).next
+    assert.ok(!prompt.a.some(([v])=>v===duplicate),topic)
+    assert.match(prompt.note,/مؤجّل/)
+    const path=visit(...steps,[parent+'/'+detail,'1'],...finish,noEffects)
+    assert.equal(path.model.done,true)
+    assert.deepEqual(path.summary.listed.map(x=>[x.key,x.state]),[[parent,'review'],[topic,'later']])
+    const both=visit(...focus(parent,topic),study)
+    assert.ok(!both.next.a.some(([v])=>v===duplicate),topic)
+  }
+})
+
+test('تُفصل حماية المعلومات ومتابعة الطلب عن مشكلة الملف ولا تمحوها إجابة غير معروفة', () => {
+  const {model,summary} = visit(...focus('info'),study,['info/infoQ',['1','6','7']],
+    ['track/handoffQ','5'],['privacy/privacyQ','1'],...finish,noEffects)
+  assert.ok(model.done)
+  assert.deepEqual(summary.listed.map(x=>[x.key,x.state]),[['info','review'],['track','ask'],['privacy','review']])
+  assert.deepEqual(summary.listed[0].facts,['لا نجد المعلومة التي نحتاجها.'])
+  assert.equal(model.hist.find(h=>h.key==='infoQ').labels.length,3)
+  assert.ok(model.safety.includes('protect'))
+})
+
+test('الخوف من المغادرة يمر بسؤال الغرض ولا ينتج توقعًا عن موظف', () => {
+  const question = ['retentionRisk/retentionQ','3']
+  const {model,summary} = visit(...focus('keep'),study,['keep/keepQ',['1','5']],question,...finish,noEffects)
+  assert.ok(model.done)
+  assert.deepEqual(summary.listed.map(x=>x.state),['review','out'])
+  assert.equal(visit(...focus('keep'),study,['keep/keepQ','5'],question).model.done,true)
+})
+
+test('يمكن اعتماد إجابة سابقة بوضوح أو اختيار إجابة أخرى دون تغيير الأولى', () => {
+  const steps = [...focus('miss','decline'),study,['miss/resultFocus',['1','3']]]
+  const {next} = visit(...steps)
+  assert.deepEqual(next.previous.answer,['1','3'])
+  const reuse = visit(...steps,['decline/resultFocus',next.previous.answer,{reuse:true}])
+  assert.equal(reuse.model.hist.at(-1).reused,true)
+  const different = visit(...steps,['decline/resultFocus','4'])
+  assert.equal(different.model.hist.at(-1).reused,false)
+  assert.deepEqual(different.model.hist.at(-2).answer,['1','3'])
+})

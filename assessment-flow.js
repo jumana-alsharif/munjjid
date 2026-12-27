@@ -7,6 +7,7 @@ const ids0=new Set(ids),on=(...k)=>k.some(v=>ids0.has(v)), result={next:[],check
 const note=x=>add("notes",x),guard=x=>add("guard",x),excluded=x=>add("out",x),tool=(...t)=>t.forEach(v=>add("tools",v)),check=x=>add("checks",x),keep=(x,actual=true)=>{add("keep",x);result.actual||=actual}
 const ask=key=>{const a=known[key]||resp[key];if(!a?.length){add('next',key);return []}return a},has=(a,...k)=>a.some(z=>k.includes(z))
 if(on('short')){
+ result.actual=true
  const ans=ask('timeReason')
  if(has(ans,'usual','peak')){keep('short');tool('load');note(has(ans,'usual')?'نقارن المهام المتكرّرة بالوقت المتاح.':'نراجع أوقات ازدياد العمل دون تعميمها على بقية السنة.')}
  if(has(ans,'wait')){keep('short');tool('process');note('نتتبّع الانتظار قبل افتراض أن المهام أكثر من الوقت المتاح.')}
@@ -22,6 +23,7 @@ if(on('tired')){
  if(a==='unknown')check('نحدّد إن كان المطلوب مراجعة تنظيم العمل أم مساعدة صحية.')
 }
 if(on('fair')){
+ result.actual=true
  const a=ask("fairArea")
  if(has(a,'incentive')){keep('fair');tool('rewards');note('نراجع طريقة تطبيق معايير التقدير دون الاطّلاع على مبالغ الرواتب.')}
  if(has(a,'schedule','opportunity')){keep('fair');tool('process');note('نراجع كيف توزّع المهام أو الفرص، دون افتراض وجود محاباة.')}
@@ -53,6 +55,7 @@ if(scope==='org'){
  if(on('plan')){keep('plan',false);tool('ready');note('نحدّد التغيير ومَن سيتأثّر به قبل استخدام الأداة. لا نفترض وقوع تعثّر.')}
  if(on('improve')){keep('improve',false);check('نستكشف ما ترغب الجهة في تحسينه. نؤجّل تقييم الجاهزية إلى أن يتحدّد التغيير المقصود.')}
  if(on('stuck')){
+  result.actual=true
   const a=ask('rollout')
   if(has(a,'steps','double','slower','access','back','practice'))keep('stuck')
   if(has(a,'steps','double','slower','access','back'))tool('process')
@@ -77,6 +80,7 @@ return result
 const Flow=(()=>{
 const Q=D.qs,I=D.inventory, uniq=a=>[...new Set(a)], intersects=(a,...keys)=>keys.some(k=>a.includes(k)),menuItems=Q.menu.a.map(o=>o[0])
 const specialist='التنفيذ أو الخدمة المتخصّصة وحدها خارج نطاق التشخيص.'
+const topicFor=(key,value)=>key==='unclear'?(D.wideNames[value]||value):value
 function allowsText(key,answer,safety){
  return !safety.length&&((key==='effects'&&answer.includes('other'))||(key==='otherKind'&&!answer.includes('4')))
 }
@@ -105,6 +109,7 @@ function read(seq){
   if(!proto)throw Error('missing '+key)
   const id=(x?x.key+'/':'')+key
   const q={...proto,...config,id,key,section:scopeStage,who:x?.tx||'',defer:!!x&&isMany&&!config.lock,issue:x?.key||''}
+  q.parkable=!!q.menu||key==='unclear'
   if(q.menu&&config.filter)q.a=proto.a.filter(([k])=>!config.filter.includes(k))
   const prior=hist.find(h=>h.key===key&&h.answer?.length&&h.who&&q.who&&h.who!==q.who&&!h.deferred&&valid(q,h.answer))
   if(prior&&key!=='scope')q.previous={label:prior.who,answer:prior.answer}
@@ -116,8 +121,8 @@ function read(seq){
   const answer=incoming.defer&&q.defer?[]:incoming.answer.slice()
   const options=q.a.map(o=>o[0]),shown=q.menu?uniq([...(incoming.shown||[]),...answer]).filter(s=>options.includes(s)):options
   const labels=answer.map(v=>q.a.find(o=>o[0]===v)[1])
-  const parked=q.menu?uniq((incoming.parked||[]).filter(k=>answer.includes(k)&&I[k])):[]
-  if(parked.length<answer.length)parked.forEach(k=>postponed.add(k))
+  const parked=q.parkable?uniq((incoming.parked||[]).filter(k=>answer.includes(k)&&I[topicFor(key,k)])):[]
+  if(parked.length<answer.length)parked.forEach(k=>postponed.add(topicFor(key,k)))
   const extraText=(incoming.text||'').trim().slice(0,140)
   const details={id,key,t:q.t,parked,issue:x?.key||'',nav:q.menu?uniq(q.a.map(([k])=>I[k]?.cat).filter(k=>k&&!['res','misc'].includes(k))).length:0,section:scopeStage,who:q.who,answer,labels,shown,choices:q.a.length,menu:!!q.menu,deferred:!answer.length,reused:!!(q.previous&&incoming.reuse&&answer.join()===q.previous.answer.join())}
   if(extraText&&allowsText(key,answer,result.safety)){details.text=extraText;if(x)x.wording=extraText}
@@ -154,6 +159,23 @@ function read(seq){
  }
  function detail(x,k){
   const q=key=>ask(key,x)
+  function topicDetails(key,related){
+    const covered=Object.entries(related).filter(([,id])=>has(id))
+    const choices=Q[key].a.filter(([value])=>!covered.some(([v])=>v===value))
+    const note=covered.map(([,id])=>{
+      const title=D.heads[I[id].q]
+      return '«'+title+'» '+(postponed.has(id)?'موضوع مؤجّل باختياركم.':'ضمن اختياراتكم كموضوع مستقلّ.')
+    }).join(' ')
+    const all=ask(key,x,{a:choices,note})
+    // Keep all selections in history, but give each independent subject its own outcome.
+    x.related=Object.entries(related).filter(([v])=>all.includes(v)).map(([,id])=>id)
+    const own=all.filter(v=>!related[v])
+    const detail=x.answers.at(-1)
+    detail.labels=detail.labels.filter((_,i)=>!related[all[i]])
+    detail.answer=own
+    x.omit=!own.length
+    return own
+  }
   const only=key=>q(key)[0]
   const t=(...ids)=>take(x,...ids),v=(...ids)=>maybe(x,...ids)
   const askMore=note=>clarify(x,note),n=txt=>x.notes.push(txt)
@@ -304,18 +326,11 @@ function read(seq){
     a=q('startQ');if(intersects(a,'1','2','3','4','5'))t(42);if(a.includes('2'))x.delay=true
     if(a.includes('3'))v(31);break
    case 'keep':
-    a=q('keepQ')
+    a=topicDetails('keepQ',{'5':'retentionRisk'})
     if(intersects(a,'1','2','3'))t(38)
     if(a.includes('2'))n('الاستقالة المبكرة لا تثبت قصور الاختيار أو التهيئة.')
     if(a.includes('4'))v(40,38)
-    if(a.includes('5')){
-      if(!intersects(a,'1','2','3','4')){
-        noteRisk();x.tx=I.retentionRisk.tx
-        if(has('retentionRisk')&&a.length===1){x.omit=true;break}
-      }
-      v(40,21);n('نحدّد مؤشّر الخطر قبل ترجيح أي فحص. لا نتوقّع استقالة شخص.')
-    }
-    if(!x.main.length&&!x.verify.length)askMore('لم يتّضح ما يشغل الجهة بشأن المغادرة.')
+    if(!x.omit&&!x.main.length&&!x.verify.length)askMore('لم يتّضح ما يشغل الجهة بشأن المغادرة.')
     break
    case 'retentionRisk':
     a=only('retentionQ');x.verify=[]
@@ -407,25 +422,10 @@ function read(seq){
     break
    case 'cash':n('لا نقيّم السيولة. يلزم تحديد إجراء تنظيمي يستحقّ الفحص بمفرده.');break
    case 'info':
-    a=q('infoQ')
+    a=topicDetails('infoQ',{'6':'track','7':'privacy'})
     if(intersects(a,'1','2','3','4','5'))t(36)
     if(a.includes('3')){t(22);x.delay=true}
     if(a.includes('5'))n('نراجع تعريف المؤشّر والمصدر قبل الحكم على دقّة الأرقام.')
-    if(a.includes('6')&&!has('track')){if(!intersects(a,'1','2','3','4','5','8','9'))x.tx=I.track.tx;tracking()}
-    if(a.includes('7')&&!has('privacy')&&!issues.some(o=>o.key==='privacy-linked')){
-      const extra=item('privacy-linked',I.privacy.tx,'explore');extra.axis=23
-      flag('protect')
-      const sca=ask('scope',extra,{note:'نعالج إجراءات الحفظ والإبلاغ فقط. تتطلّب الاستجابة الأمنية جهة مختصّة.',lock:true})[0]
-      if(sca==='external')outside(extra,'الاستجابة الأمنية والفحص التقني.')
-      else if(['study','partial'].includes(sca)){
-        if(sca==='partial')mark(extra,'الجانب التقني.')
-        const pr=ask('privacyQ',extra,{lock:true})[0]
-        if(pr==='3')clarify(extra,'نستوضح نوع المساعدة المطلوبة دون بيانات حساسة.')
-        else {extra.mode=pr==='2'?'now':'risk';take(extra,36)}
-      }else clarify(extra,'نحدّد المطلوب التنظيمي وحدود حماية المعلومات.')
-      add(extra)
-    }
-    if(!intersects(a,'1','2','3','4','5','8','9')&&(!a.includes('6')||has('track'))){x.omit=true}
     if(!x.main.length&&!x.verify.length&&!x.omit)askMore('نستوضح المعلومة المطلوبة.')
     break
    case 'tech':
@@ -489,10 +489,10 @@ function read(seq){
 
  function record(x,base){
    if(x.omit)return
-   if(!x.parts||x.state==='later'||x.state==='out'||x.state==='ask'&&!x.main.length&&!x.verify.length){add(x);return}
+   if(!x.parts||x.state==='out'){add(x);return}
    const {picked,more}=x.parts
-   const group=base.series
    if(picked.length===1){
+     if(x.state==='ask'){add(x);return}
      x.tx=Q[base.q].a.find(o=>o[0]===picked[0])[1]
      if(picked[0]==='measure'&&more.measureGoal?.[0]==='method')x.tx='نريد معرفة مدى ملاءمة طريقة قياس التحسّن بعد التغيير.'
      if(picked[0]==='silence'||picked[0]==='blame')x.mode='now'
@@ -518,7 +518,7 @@ function read(seq){
        if(id==='silence'){maybe(z,19,22);z.notes.push('السكوت لا يثبت الخوف من اللوم. نتحقّق من إمكان التحدّث بسرية.')}
        z.outside.push(...r.out)
        if(!z.main.length&&!z.verify.length)z.state=r.out.length&&!r.checks.length?'out':'ask'
-       if(z.state!=='out'&&(r.out.length||x.scope==='partial'||stopOrg==='org')){
+       if(z.state!=='out'&&(r.out.length||x.scope==='partial')){
          z.partial=true
          if(!r.out.length&&x.scope==='partial')z.outside.push('التنفيذ أو الجانب المتخصّص.')
        }
@@ -527,29 +527,34 @@ function read(seq){
      add(z)
    }
  }
- function processSelection(list,more=false){
-   let ids=list.filter(k=>!['nothing','unsureGeneral'].includes(k))
-   if(ids.includes('uncertain')){
-     const allowed=Q.unclear.a.filter(([v])=>!has(D.wideNames[v]||v))
-     const signs=ask('unclear',null,{a:allowed})
-     ids=uniq(signs.map(v=>D.wideNames[v]||v))
-   }
-   ids=ids.filter(k=>!has(k)&&I[k])
-   if(!ids.length)return
-   result.selected.push(...ids)
+ function registerTopics(keys){
+   result.selected.push(...keys)
    // Apply safeguards to the whole selection before asking about its first topic.
-   for(const key of ids){
+   for(const key of keys){
      const base=I[key]
      if(base.safety)flag('safe')
      if(base.protect)flag(base.protect===1?'protect':'sensitive')
    }
+ }
+ function processSelection(list,more=false){
+   let ids=list.filter(k=>!['nothing','unsureGeneral'].includes(k))
+   if(ids.includes('uncertain')){
+     const allowed=Q.unclear.a.filter(([v])=>!has(topicFor('unclear',v)))
+     const signs=ask('unclear',null,{a:allowed})
+     ids=uniq(signs.map(v=>topicFor('unclear',v)))
+   }
+   ids=ids.filter(k=>!has(k)&&I[k])
+   if(!ids.length)return
+   registerTopics(ids)
    const active=ids.filter(k=>!postponed.has(k))
-   isMany=active.length>1
    const sole=active.length===1?I[active[0]]:null
    const selfDescribes=sole&&['safe','change'].includes(sole.series)
    freeScope=!!(sole&&!sole.series&&((sole.askScope||sole.boundary)&&(!need||more)||!need&&sole.q==='otherKind'))
    if(!freeScope&&!selfDescribes&&!need&&active.length)need=ask('intent')[0]
-   for(const k of ids){
+   let remaining=active.length
+   for(let index=0;index<ids.length;index++){
+    const k=ids[index]
+    isMany=remaining>1
     const base=I[k],x=item(k,base.tx,base.mode||'now')
     x.axis=base.axis
     x.main=base.tools.slice();x.verify=(base.check||[]).slice();x.delay=!!base.delay
@@ -557,6 +562,7 @@ function read(seq){
     try{if(postponed.has(k))throw skip;detail(x,k)}
     catch(e){
       if(e!==skip)throw e
+      if(!postponed.has(k)){postponed.add(k);remaining--}
       issues.splice(before)
       const later=item(k,base.tx,base.mode)
       later.axis=base.axis
@@ -566,6 +572,12 @@ function read(seq){
       continue
     }
     record(x,base)
+    if(x.omit)remaining--
+    if(x.related?.length){
+      registerTopics(x.related)
+      ids.splice(index+1,0,...x.related)
+      remaining+=x.related.length
+    }
    }
  }
  const viable=x=>!['out','later','none'].includes(x.state)
@@ -576,7 +588,7 @@ function read(seq){
    result.goals=hist.filter(h=>['goals','goalCheck'].includes(h.key)).map(h=>({title:h.key==='goals'?'أهداف الفترة':goals==='5'?'متابعة التقدّم':'التحقّق من الأهداف',label:h.labels[0]}))
    const good=ask('strength')
    if(!intersects(good,'7','8'))result.positive=hist.at(-1).labels
-   const except=menuItems.filter(id=>has(id)||id==='uncertain'&&hist.some(h=>h.key==='unclear')||id==='privacy'&&issues.some(i=>i.key==='privacy-linked')||id==='track'&&hist.some(h=>h.key==='handoffQ')||id==='retentionRisk'&&hist.some(h=>h.key==='keepQ'&&h.answer.includes('5')))
+   const except=menuItems.filter(id=>has(id)||id==='uncertain'&&hist.some(h=>h.key==='unclear'))
    const buckets=ask('generalMenu',null,{a:Q.generalMenu.a.filter(([id])=>!except.includes(id)).map(a=>a[0]==='nothing'&&result.selected.length?['nothing','لم نجد موضوعًا إضافيًا نريد مراجعته.']:a),t:result.selected.length?'هل هناك موضوع آخر تودّون فهمه أو تحسينه؟':Q.generalMenu.t})
    if(!intersects(buckets,'nothing','unsureGeneral')){
       scopeStage='موضوعات المراجعة العامة'
@@ -613,8 +625,11 @@ function read(seq){
    else {
     const timing=ask('refer',x,{lock:true})[0]
     if(timing==='1'){maybe(x,36);x.state='verify';x.condition='referral';x.notes.push('يجب التأكّد أن الطلب احتاج قرارًا قبل عودة المسؤول. إذا أمكن الانتظار فلا ترشيح لهذا السبب.')}
-    if(timing==='2'||timing==='3'){take(x,36);x.notes.push(timing==='2'?'نراجع الانتظار قبل وصول الطلب إلى البديل. لا نثبت تأخّر القرار.':'نراجع الانتظار بعد وصول الطلب سواء تأخّر القرار أو بقي معلّقًا.')}
-    if(timing==='4'){x.main=[];x.verify=[];stop(x,'none','لم تتجاوز المعاملة مهلة القرار. هذه الواقعة لا تكفي لاقتراح الشراء.')}
+    if(timing==='2'||timing==='3'){x.delay=true;take(x,36);x.notes.push(timing==='2'?'نراجع الانتظار قبل وصول الطلب إلى البديل. لا نثبت تأخّر القرار.':'نراجع الانتظار بعد وصول الطلب سواء تأخّر القرار أو بقي معلّقًا.')}
+    if(timing==='4'){
+      if(x.key==='pay')clarify(x,'لم يتجاوز الطلب مهلة القرار. ما زال موضع تأخّر السداد غير واضح.')
+      else stop(x,'none','لم تتجاوز المعاملة مهلة القرار. هذه الواقعة لا تكفي لاقتراح الشراء.')
+    }
     if(timing==='5'||timing==='6'){clarify(x,timing==='5'?'نحدّد المهلة وحالة القرار.':'نستوضح وقوع الإحالة وموعدها.')}
    }
  }
@@ -642,8 +657,20 @@ function read(seq){
      const delayed=can().some(x=>x.mode==='now'&&x.delay)
      const eff=ask('effects',null,delayed?{note:'سبق أن ذكرتم التأخّر. لا يلزم اختياره مرّة أخرى.'}:{})
      result.effects=hist.at(-1).labels.map((label,i)=>eff[i]==='other'&&hist.at(-1).text?hist.at(-1).text:label)
+     const currentIssues=can().filter(x=>x.mode==='now')
+     for(const x of currentIssues.filter(x=>x.condition==='priority')){
+       if(eff.includes('none'))stop(x,'none','حُسم ترتيب الأولويات ولم يظهر أثر إضافي.')
+       else if(eff.includes('unknown')||currentIssues.length>1){
+         clarify(x,'حُسم ترتيب الأولويات، ولم يتّضح إن بقي أثر لهذا التعارض.')
+         alerts.push('لا ننسب الأثر العام إلى تعارض الأولويات بعد حسمه.')
+       }
+     }
      if(intersects(eff,'effort','both','team'))alerts.push('قد يكون عبء العمل جديرًا بالتحقّق. لا نضيف أداة أو سعرًا من أثر عام وحده.')
      if(intersects(eff,'quality','benefit','target'))alerts.push('الآثار إشارة للتحقّق فقط. لا ننسبها إلى مسألة بعينها.')
+     // The referral answer can be the first evidence of delay.
+     scopeStage='غياب صاحب القرار'
+     for(const x of can().filter(x=>x.authorityAbsence))finishApproval(x,eff)
+     scopeStage='توزيع المسؤوليات'
      const missing=can().some(x=>x.mode==='now'&&!x.rolesKnown)
      const hasRoles=can().some(x=>x.key==='ownership'&&x.answers.some(h=>h.key==='roleDetail'))
      const trigger=!hasRoles&&(can().some(x=>!x.rolesKnown&&x.delay)||missing&&intersects(eff,'delay','effort','both'))
@@ -662,9 +689,6 @@ function read(seq){
         if(generic&&can().length===2){x.partial=generic.partial;x.outside=generic.outside.slice();x.notes.push('بدأ الوصف بموقف غير محدّد. نتحقّق من أن هذه الملاحظات هي ما قصدته الجهة.');issues.splice(issues.indexOf(generic),1)}
        }
      }
-     scopeStage='غياب صاحب القرار'
-     for(const x of can().filter(x=>x.authorityAbsence))finishApproval(x,eff)
-     for(const x of can().filter(a=>a.condition==='priority'&&eff.includes('none'))){x.verify=[];stop(x,'none','حُسم ترتيب الأولويات ولم يظهر أثر إضافي.')}
     }
   }
   result.done=true
@@ -692,8 +716,8 @@ function submit(seq,answer,extra={}){
  const {next:q,safety}=read(seq)
  if(!q||(!extra.defer&&!valid(q,answer))||(extra.defer&&!q.defer))throw Error('إجابة غير متاحة في المسار')
  const seen=q.menu?uniq([...(extra.shown||[]),...q.a.filter(([id])=>['res','misc'].includes(I[id]?.cat)||!I[id]||!extra.shown&&answer.some(k=>I[k]?.cat===I[id]?.cat)).map(([id])=>id)]):[]
- const parked=q.menu&&extra.parked?uniq(extra.parked):[]
- if(parked.length&&(parked.length>=answer.length||parked.some(k=>!answer.includes(k)||!I[k])))throw Error('اختاروا موضوعًا واحدًا على الأقل لمراجعته الآن.')
+ const parked=q.parkable&&extra.parked?uniq(extra.parked):[]
+ if(parked.length&&(parked.length>=answer.length||parked.some(k=>!answer.includes(k)||!I[topicFor(q.key,k)])))throw Error('اختاروا موضوعًا واحدًا على الأقل لمراجعته الآن.')
  const text=!extra.defer&&allowsText(q.key,answer,safety)?String(extra.text||'').trim().slice(0,140):''
  return seq.concat({id:q.id,parked,text,answer:answer.slice(),defer:!!extra.defer,reuse:!!extra.reuse,shown:seen})
 }

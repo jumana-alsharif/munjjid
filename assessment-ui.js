@@ -54,9 +54,9 @@ function renderQuestion(model){
  const isGrouped=q.key==='menu'||q.key==='generalMenu';
  let selected=state.ui.answer.filter(v=>q.a.some(o=>o[0]===v));
  if(selected.length!==state.ui.answer.length)state.ui.answer=selected;
- if(isGrouped)state.ui.parked=state.ui.parked.filter(id=>selected.includes(id));
+ if(q.parkable)state.ui.parked=state.ui.parked.filter(id=>selected.includes(id));
  else state.ui.parked=[];
- const allParked=isGrouped&&selected.length>0&&state.ui.parked.length>=selected.length;
+ const allParked=q.parkable&&selected.length>0&&state.ui.parked.length>=selected.length;
  const valid=Flow.valid(q,selected)&&!allParked;
  const reuseOk=!!(q.previous&&Flow.valid(q,q.previous.answer));
  const showText=Flow.allowsText(q.key,selected,model.safety);
@@ -71,10 +71,10 @@ function renderQuestion(model){
  const section=q.section==='البداية'?'التشخيص المجاني':(q.section||'التشخيص المجاني');
  const opts=isGrouped?renderMenu(q):'<div class="options'+(q.a.length>4?' two-col':'')+'">'+q.a.map(([id,label])=>optionHTML(id,label,!!q.multi,selected.includes(id))).join('')+'</div>';
  let parkBox='';
- if(isGrouped&&(selected.length>1||allParked)){
+ if(q.parkable&&(selected.length>1||allParked)){
   parkBox='<div class="park-box"><div class="between"><strong>الموضوعات المختارة</strong><span class="hint">أبقوا موضوعًا واحدًا على الأقل للمتابعة</span></div><span class="hint">يظهر الموضوع المؤجّل في الخلاصة دون تقييم. يمكنكم إلغاء تأجيله هنا.</span><div class="park-chips">'+selected.map(id=>{
    const on=state.ui.parked.includes(id);
-   return '<button type="button" class="park-chip'+(on?' parked':'')+'" data-action="toggle-park" data-id="'+esc(id)+'" aria-pressed="'+(on?'true':'false')+'">'+(on?'إلغاء تأجيل «':'تأجيل «')+esc(I[id]?.tx||id)+'»</button>';
+   return '<button type="button" class="park-chip'+(on?' parked':'')+'" data-action="toggle-park" data-id="'+esc(id)+'" aria-pressed="'+(on?'true':'false')+'">'+(on?'إلغاء تأجيل «':'تأجيل «')+esc(q.a.find(([key])=>key===id)[1])+'»</button>';
   }).join('')+'</div></div>';
  }
  const prevBox=q.previous?'<div class="reuse-box"><span>سبق أن اخترتم عن هذا السؤال ضمن «'+esc(q.previous.label)+'»: '+esc(q.previous.answer.map(v=>(q.a.find(o=>o[0]===v)||[v,v])[1]).join('، '))+'</span><span><button type="button" class="btn-outline" data-action="reuse"'+(reuseOk?'':' disabled')+'>استخدام الإجابة نفسها</button></span></div>':'';
@@ -141,7 +141,7 @@ function renderSummary(model){
  const answers=model.hist.map((h,i)=>{
   let ans=!h.answer.length?'أجّلتم هذا الموضوع':h.labels.join('، ');
   let extra='';
-  if(h.parked&&h.parked.length)extra+='<div class="hint">مؤجّل: '+esc(h.parked.map(id=>I[id]?.tx||id).join('، '))+'</div>';
+  if(h.parked&&h.parked.length)extra+='<div class="hint">مؤجّل: '+esc(h.parked.map(id=>h.labels[h.answer.indexOf(id)]).join('، '))+'</div>';
   if(h.reused)extra+=' '+tag('أُعيد استخدام الإجابة');
   if(h.text)extra+='<div class="hint">وصف إضافي: '+esc(h.text)+'</div>';
   return '<li>'+(h.who?'<div class="hint">'+esc(h.who)+'</div>':'')+'<strong>'+ar(i+1)+'. '+esc(h.t)+'</strong><div class="answer">'+esc(ans)+'</div>'+extra+'</li>';
@@ -196,7 +196,7 @@ function submitCurrent(mode){
    hist=Flow.submit(state.history,q.previous.answer.slice(),{reuse:true});
   }else{
    const extra={};
-   if(q.key==='menu'||q.key==='generalMenu'){
+   if(q.parkable){
     const parked=state.ui.parked.filter(id=>state.ui.answer.includes(id));
     if(parked.length>=state.ui.answer.length)throw Error('أبقوا موضوعًا واحدًا على الأقل غير مؤجّل.');
     if(parked.length)extra.parked=parked.slice();
@@ -226,7 +226,7 @@ document.addEventListener('click',e=>{
   const model=currentModel();if(model.done)return;
   const q=model.next,id=t.dataset.id;
   state.ui.answer=q.multi?Flow.toggle(q,state.ui.answer,id):[id];
-  if(q.key==='menu'||q.key==='generalMenu')state.ui.parked=state.ui.parked.filter(x=>state.ui.answer.includes(x));
+  if(q.parkable)state.ui.parked=state.ui.parked.filter(x=>state.ui.answer.includes(x));
   state.error='';render();
   requestAnimationFrame(()=>{const b=[...document.querySelectorAll('[data-action="toggle-opt"]')].find(x=>x.dataset.id===id);if(b)b.focus({preventScroll:true})});
   return;
