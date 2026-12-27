@@ -96,12 +96,12 @@ function renderQuestion(model){
  }
  const prevBox=q.previous?'<div class="reuse-box"><span>إجابتكم السابقة عن «'+esc(q.previous.label)+'»: '+esc(q.previous.answer.map(v=>(q.a.find(o=>o[0]===v)||[v,v])[1]).join('، '))+'</span><span><button type="button" class="btn-outline" data-action="reuse"'+(reuseOk?'':' disabled')+'>تنطبق الإجابة نفسها هنا</button></span></div>':'';
  const textBox=showText?'<div class="extra-text"><label for="extra-text">وصف قصير إضافي (اختياري)</label><span class="hint" id="text-hint">تجنّبوا الأسماء والمعلومات الحساسة. سيظهر الوصف في الخلاصة.</span><textarea id="extra-text" aria-describedby="text-hint" maxlength="140" rows="2" placeholder="١٤٠ حرفًا كحدّ أقصى">'+esc(state.ui.text)+'</textarea></div>':'';
- const errBox=state.error?'<div class="warn">'+esc(state.error)+'</div>':'';
+ const errBox=state.error?'<div class="warn" id="form-error" role="alert" tabindex="-1">'+esc(state.error)+'</div>':'';
  const editHint=state.editing&&state.history.length===state.editing.index&&state.editing.original.length>state.history.length+1?
   '<div class="notice">إذا غيّرتم هذه الإجابة، سنعيد طرح الأسئلة التالية بحسب اختياركم الجديد.</div>':'';
- const back='<button type="button" class="btn-outline" data-action="back">رجوع خطوة</button>';
- const secondary=state.editing?(state.history.length>state.editing.index?back:'')+'<button type="button" class="btn-link" data-action="cancel-edit">إلغاء التعديل والعودة إلى الخلاصة</button>':
-  state.history.length?back+'<button type="button" class="btn-link" data-action="restart">إعادة البدء</button>':'';
+ const back=state.history.length?'<button type="button" class="btn-outline" data-action="back">رجوع خطوة</button>':'';
+ const secondary=state.editing?back+'<button type="button" class="btn-link" data-action="cancel-edit">إلغاء التعديل والعودة إلى الخلاصة</button>':
+  back+(state.history.length?'<button type="button" class="btn-link" data-action="restart">إعادة البدء</button>':'');
  const undoBox=state.ui.undo?'<div class="notice between"><span role="status">أُلغي اختيار سابق لتعارضه مع الإجابة الجديدة.</span><button class="btn-outline" type="button" data-action="undo-choice">استعادة الاختيارات السابقة</button></div>':'';
  return '<article class="q-card">'+
   '<div class="q-top"><span class="eyebrow">'+esc(section)+'</span><span class="q-step">سؤال '+ar(model.hist.length+1)+'</span></div>'+
@@ -186,7 +186,7 @@ function render(){
  if(state.focus){
   state.focus=false;
   requestAnimationFrame(()=>{
-   const el=document.getElementById('q-title');
+   const el=document.getElementById('form-error')||document.getElementById('q-title');
    if(el)el.focus({preventScroll:true});
    if(state.scroll){state.scroll=false;const card=app.querySelector('.q-card');if(card)card.scrollIntoView({block:'start'})}
   });
@@ -225,7 +225,7 @@ function submitCurrent(mode){
   state.history=hist;resetUi();state.focus=true;state.scroll=true;render();
  }catch(err){
   state.error=err.message||'تعذّر الانتقال.';
-  render();
+  state.focus=true;state.scroll=true;render();
  }
 }
 

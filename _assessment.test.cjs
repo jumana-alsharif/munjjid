@@ -371,3 +371,33 @@ test('متابعة من القائمة مباشرة أو مراجعة ما تم 
   p.answer()
   assert.ok(!p.html.includes('data-action="review-selection"'))
 })
+
+test('يمكن الرجوع من سؤال قيد التعديل ثم إلغاء التعديل والعودة إلى الخلاصة نفسها', () => {
+  const p=page()
+  for(const v of ['focus','miss','study','1','no','6','none'])p.answer(v)
+  const original=p.html
+  p.click('edit-answer','2')
+  assert.ok(p.html.includes(data.qs.intent.t))
+  assert.ok(p.html.includes('data-action="back"'))
+  p.click('back')
+  assert.ok(p.html.includes(data.qs.menu.t))
+  assert.ok(p.html.includes('data-action="cancel-edit"'))
+  p.click('cancel-edit')
+  assert.equal(p.html,original)
+})
+
+test('يمكن تعديل إجابة موضوع مؤجّل من الخلاصة ثم إلغاء التعديل', () => {
+  const p=page()
+  p.answer('focus')
+  p.choose('extra');p.choose('miss');p.click('submit')
+  p.answer('study')
+  p.answer('2')
+  p.click('defer')
+  for(const v of ['1','no','6','none'])p.answer(v)
+  const original=p.html
+  assert.ok(original.includes('أجّلتم هذا الموضوع'))
+  p.click('edit-answer','4')
+  assert.ok(p.html.includes(data.qs.risk.t))
+  p.click('cancel-edit')
+  assert.equal(p.html,original)
+})
