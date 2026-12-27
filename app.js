@@ -15,6 +15,12 @@ const ICONS={
 };
 const AUD={startup:'الشركات الناشئة',sme:'الصغيرة والمتوسطة'};
 const STATUSES=['جديد','تم التواصل','تم تحديد الاجتماع','مغلق'];
+const FREE_DIAGNOSIS_ID='free-diagnosis';
+const FREE_DIAGNOSIS={
+ id:FREE_DIAGNOSIS_ID,icon:'diag',n:'التشخيص المجاني',
+ d:'أجيبوا عن أسئلة حول عملكم واحصلوا فورًا على خلاصة توضّح الجوانب التي تستحق المراجعة.',
+ a:['startup','sme'],price:'مجاني',priceNote:'يبدأ فورًا',visible:true
+};
 
 // Default content: used until the owner saves their own version.
 const DEF={
@@ -24,6 +30,7 @@ const DEF={
  problems:[...$('probs').querySelectorAll('li')].map(l=>l.textContent.trim()),
  contact:{phone:'',whatsapp:'',email:''},
  services:[
+  FREE_DIAGNOSIS,
   {id:'needs',icon:'needs',n:'تحديد احتياجات الكفاءات',d:'نحدد احتياجات شركتك من الكفاءات بناءً على أهدافها ومرحلتها الحالية، قبل أن تبدأ أي عملية توظيف.',a:['startup'],price:'',visible:true},
   {id:'skills',icon:'skills',n:'تحديد المهارات والكفاءات لكل دور',d:'نرسم المهارات والكفاءات المطلوبة في كل دور، لتعرف بدقة من تبحث عنه وكيف تقيّمه.',a:['startup'],price:'',visible:true},
   {id:'roles',icon:'roles',n:'تحديد الأدوار والمسؤوليات والصلاحيات',d:'نصمم الأدوار ونوضح المسؤوليات والصلاحيات والمتطلبات، فينتهي تداخل الأدوار وتتضح المهام.',a:['startup'],price:'',visible:true},
@@ -33,7 +40,14 @@ const DEF={
  ]
 };
 let C=clone(DEF);
+const normalizeServices=list=>{
+ const arr=(Array.isArray(list)?list:[]).filter(s=>s&&typeof s==='object');
+ const saved=arr.find(s=>s.id===FREE_DIAGNOSIS_ID);
+ return [{...clone(FREE_DIAGNOSIS),...saved,visible:true},...arr.filter(s=>s.id!==FREE_DIAGNOSIS_ID)];
+};
 const svcs=()=>C.services.filter(s=>s.visible!==false);
+const isAssessment=s=>s?.id===FREE_DIAGNOSIS_ID;
+const formServices=()=>svcs().filter(s=>!isAssessment(s));
 
 /* ---------- public page ---------- */
 const list=$('svcList');let filter='all';
@@ -41,10 +55,10 @@ const icon=k=>`<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke
 const renderServices=()=>{
  const items=svcs().filter(s=>filter==='all'||(s.a||[]).includes(filter));
  list.innerHTML=items.length?items.map(s=>`
- <li class="svc" data-id="${esc(s.id)}" tabindex="0" role="button" aria-label="اطلب خدمة ${esc(s.n)}">
+ <li class="svc" data-id="${esc(s.id)}" ${isAssessment(s)?'':`tabindex="0" role="button" aria-label="اطلب خدمة ${esc(s.n)}"`}>
   <span class="ic">${icon(s.icon)}</span>
   <div><h3>${esc(s.n)}</h3><p>${esc(s.d)}</p><div class="tags">${(s.a||[]).map(x=>`<span class="tag">${esc(AUD[x]||x)}</span>`).join('')}</div></div>
-  <div class="side"><span class="price">${s.price?esc(s.price):'حسب احتياج الشركة'}<small>${s.price?esc(s.priceNote||''):'يُحدَّد بعد الاجتماع الأول'}</small></span><span class="btn">اطلب الخدمة</span></div>
+  <div class="side"><span class="price">${s.price?esc(s.price):'حسب احتياج الشركة'}<small>${s.price?esc(s.priceNote||''):'يُحدَّد بعد الاجتماع الأول'}</small></span>${isAssessment(s)?'<a class="btn" href="free-diagnosis.html" aria-label="اطلب خدمة التشخيص المجاني">اطلب الخدمة</a>':'<span class="btn">اطلب الخدمة</span>'}</div>
  </li>`).join(''):'<li class="empty">لا توجد خدمات في هذه الفئة حاليًا.</li>';
 };
 const render=()=>{
@@ -53,7 +67,7 @@ const render=()=>{
  $('vis').textContent=C.vision;$('mis').textContent=C.mission;
  $('probs').innerHTML=(C.problems||[]).filter(Boolean).map(p=>`<li><i></i>${esc(p)}</li>`).join('');
  renderServices();
- const sel=$('fSvc');if(sel){const cur=sel.value;sel.innerHTML=svcs().map(s=>`<option value="${esc(s.id)}">${esc(s.n)}</option>`).join('');if(svcs().some(s=>s.id===cur))sel.value=cur}
+ const sel=$('fSvc');if(sel){const cur=sel.value,fs=formServices();sel.innerHTML=fs.map(s=>`<option value="${esc(s.id)}">${esc(s.n)}</option>`).join('');if(fs.some(s=>s.id===cur))sel.value=cur}
  const c=C.contact||{};const bits=[];
  if(c.whatsapp)bits.push(`<a href="https://wa.me/${esc(c.whatsapp.replace(/\D/g,''))}">واتساب ${esc(c.whatsapp)}</a>`);
  if(c.phone)bits.push(`<span dir="ltr">${esc(c.phone)}</span>`);
@@ -68,6 +82,7 @@ const WINS=['من 9 إلى 11 صباحًا','من 11 إلى 1 ظهرًا','من 
 const dBody=$('dBody'),formHTML=dBody.innerHTML;
 const today=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})();
 const setupForm=()=>{
+ if(DB&&ME)$('send').textContent='أرسل الطلب';
  $('days').innerHTML=DAYS.map((d,i)=>`<input type="checkbox" id="d${i}" value="${d}"><label for="d${i}">${d}</label>`).join('');
  $('wins').innerHTML=WINS.map((d,i)=>`<input type="checkbox" id="w${i}" value="${d}"><label for="w${i}">${d}</label>`).join('');
  const slots=$('slots');
@@ -78,13 +93,14 @@ const setupForm=()=>{
 const sync=()=>{const s=C.services.find(x=>x.id===$('fSvc').value);$('dTitle').textContent=s?s.n:'طلب خدمة'};
 const body=document.body;let last=null;
 const open=id=>{
+ const fs=formServices();
+ if(!fs.some(s=>s.id===id))return;
  if(!$('form')){dBody.innerHTML=formHTML;setupForm()}
- const sel=$('fSvc');sel.innerHTML=svcs().map(s=>`<option value="${esc(s.id)}">${esc(s.n)}</option>`).join('');
- last=document.activeElement;if(id)sel.value=id;sync();body.classList.add('open');setTimeout(()=>$('fName')?.focus(),300)};
+ const sel=$('fSvc');sel.innerHTML=fs.map(s=>`<option value="${esc(s.id)}">${esc(s.n)}</option>`).join('');
+ last=document.activeElement;sel.value=id;sync();body.classList.add('open');setTimeout(()=>$('fName')?.focus(),300)};
 const close=()=>{body.classList.remove('open');last?.focus?.()};
-list.addEventListener('click',e=>{const li=e.target.closest('.svc');if(li)open(li.dataset.id)});
-list.addEventListener('keydown',e=>{const li=e.target.closest('.svc');if(li&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(li.dataset.id)}});
-document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>open(svcs()[0]?.id)));
+list.addEventListener('click',e=>{const li=e.target.closest('.svc');if(li&&!isAssessment(li.dataset))open(li.dataset.id)});
+list.addEventListener('keydown',e=>{const li=e.target.closest('.svc');if(li&&!isAssessment(li.dataset)&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(li.dataset.id)}});
 $('close').onclick=close;$('scrim').onclick=close;
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('adm').hidden)closeAdm();else if(body.classList.contains('open'))close()});
 
@@ -99,9 +115,10 @@ const boot=async()=>{
  try{isAdmin=U?!!(await U.canEdit()):false}catch(_){isAdmin=false}
  if(DB){
   DB.doc('site/content').onSnapshot(snap=>{
-   if(snap.exists){const d=snap.data();C={...clone(DEF),...clone(d),contact:{...DEF.contact,...(d.contact||{})}};render();if(!$('adm').hidden&&!dirty)drawTab()}
+   if(snap.exists){const d=snap.data();C={...clone(DEF),...clone(d),contact:{...DEF.contact,...(d.contact||{})}};C.services=normalizeServices(C.services);render();if(!$('adm').hidden&&!dirty)drawTab()}
   },()=>{});
  }
+ if(DB&&ME&&$('send'))$('send').textContent='أرسل الطلب';
  if(isAdmin&&DB){$('admBtn').hidden=false;watchRequests()}
 };
 
@@ -113,17 +130,18 @@ const submit=async e=>{
  if(!v('fName')||!v('fPhone')||!v('fEmail')||!v('fCo')){err.textContent='أكمل الحقول المطلوبة: الاسم والجوال والبريد واسم الشركة.';return}
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('fEmail'))){err.textContent='البريد الإلكتروني غير صحيح، تأكد من كتابته كاملًا.';return}
  if(!dates.length&&(!days.length||!wins.length)){err.textContent='اختر يومًا وفترة واحدة على الأقل، أو أضف موعدًا محددًا للاجتماع الأول.';return}
- err.textContent='';const btn=$('send');btn.disabled=true;btn.textContent='جارٍ الإرسال…';
+ err.textContent='';const btn=$('send');btn.disabled=true;btn.textContent=DB&&ME?'جارٍ الإرسال…':'جارٍ تجهيز الملخص…';
  const svc=C.services.find(s=>s.id===v('fSvc'))||{n:''};
  const rec={id:uid(),service:svc.n,name:v('fName'),role:v('fRole'),phone:v('fPhone'),email:v('fEmail'),company:v('fCo'),size:v('fSize'),type:document.querySelector('[name=type]:checked').value,need:v('fNeed'),days,windows:wins,dates,mode:document.querySelector('[name=mode]:checked').value,status:'جديد',createdAt:new Date().toISOString()};
  let saved=false;
  try{if(DB&&ME){const ref=DB.doc('requests/'+ME);const s=await ref.get();const items=s.exists?[...(s.data().items||[])]:[];items.push(rec);await ref.set({items,updatedAt:rec.createdAt});saved=true}}catch(_){saved=false}
  const sum=`طلب خدمة من موقع منجد\nالخدمة: ${rec.service}\nالاسم: ${rec.name}${rec.role?' ('+rec.role+')':''}\nالشركة: ${rec.company}، ${rec.type}${rec.size?'، '+rec.size+' موظف':''}\nالجوال: ${rec.phone}\nالبريد: ${rec.email}\nالأيام: ${days.join('، ')||'—'}\nالفترات: ${wins.join('، ')||'—'}\nمواعيد محددة: ${dates.map(d=>d.date+' '+d.win).join('، ')||'—'}\nطريقة الاجتماع: ${rec.mode}${rec.need?'\nالاحتياج: '+rec.need:''}`;
  const wa=(C.contact||{}).whatsapp?.replace(/\D/g,'');
+ dBody.scrollTop=0;
  dBody.innerHTML=`<div class="done"><img src="buoy.png" alt=""><h3>${saved?'وصلنا طلبك':'طلبك جاهز للإرسال'}</h3><p style="color:var(--muted)">${saved?'سنتواصل معك لتأكيد موعد الاجتماع الأول من الأوقات التي اخترتها.':'أرسل ملخص طلبك لفريق منجد'+(wa?' عبر واتساب':'، انسخه وأرسله لنا')+'.'}</p><pre id="sum"></pre><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">${!saved&&wa?`<a class="btn" href="https://wa.me/${wa}?text=${encodeURIComponent(sum)}">أرسل عبر واتساب</a>`:''}<button class="btn" id="copy">نسخ الملخص</button><button class="btn ghost" style="color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)" id="again">طلب خدمة أخرى</button></div></div>`;
  $('sum').textContent=sum;
  $('copy').onclick=async ev=>{try{await navigator.clipboard.writeText(sum);ev.target.textContent='تم النسخ'}catch(_){ev.target.textContent='تعذّر النسخ، حدد النص وانسخه'}};
- $('again').onclick=()=>{dBody.innerHTML=formHTML;setupForm();open(svcs()[0]?.id)};
+ $('again').onclick=()=>{dBody.innerHTML=formHTML;setupForm();open(formServices()[0]?.id)};
 };
 
 /* ---------- admin ---------- */
@@ -136,7 +154,7 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.datase
 const markDirty=()=>{dirty=true;delete adm.dataset.warned;$('admMsg').textContent='تغييرات غير محفوظة'};
 $('admSave').onclick=async()=>{
  const b=$('admSave');b.disabled=true;$('admMsg').textContent='جارٍ الحفظ…';
- draft.services=draft.services.filter(s=>s.n.trim());
+ draft.services=normalizeServices(draft.services.filter(s=>s.n.trim()));
  try{await DB.doc('site/content').set({...draft,updatedAt:new Date().toISOString()});C=clone(draft);dirty=false;render();$('admMsg').textContent='تم الحفظ، والتغييرات ظاهرة الآن في الموقع.'}
  catch(e){$('admMsg').textContent=e&&e.code==='invalid_argument'?'ليست لديك صلاحية التعديل على هذا الموقع.':'تعذّر الحفظ. تحقق من الاتصال وحاول مرة أخرى.'}
  b.disabled=false;
@@ -155,8 +173,8 @@ const drawTab=()=>{
  }else if(tab==='svc'){
   admBody.innerHTML=`<div>${draft.services.map((s,i)=>`<div class="card${s.visible===false?' off':''}">
    <div class="row" style="justify-content:space-between"><b style="font-family:'Readex Pro'">${i+1}. ${esc(s.n)||'خدمة جديدة'}</b><div class="row">
-    <button class="mini" data-act="up" data-i="${i}" ${i?'':'disabled'} aria-label="تحريك لأعلى">↑</button><button class="mini" data-act="down" data-i="${i}" ${i<draft.services.length-1?'':'disabled'} aria-label="تحريك لأسفل">↓</button>
-    <button class="mini" data-act="vis" data-i="${i}">${s.visible===false?'إظهار في الموقع':'إخفاء من الموقع'}</button><button class="mini del" data-act="del" data-i="${i}">حذف</button></div></div>
+    ${s.id===FREE_DIAGNOSIS_ID?'<span class="mini">تظهر أولًا دائمًا</span>':`<button class="mini" data-act="up" data-i="${i}" ${i>1?'':'disabled'} aria-label="تحريك لأعلى">↑</button><button class="mini" data-act="down" data-i="${i}" ${i<draft.services.length-1?'':'disabled'} aria-label="تحريك لأسفل">↓</button>
+    <button class="mini" data-act="vis" data-i="${i}">${s.visible===false?'إظهار في الموقع':'إخفاء من الموقع'}</button><button class="mini del" data-act="del" data-i="${i}">حذف</button>`}</div></div>
    ${fld('اسم الخدمة',`services.${i}.n`,s.n)}${fld('وصف مختصر',`services.${i}.d`,s.d,1)}
    <div class="two">${fld('السعر (مثال: 2,500 ريال)',`services.${i}.price`,s.price||'')}${fld('ملاحظة تحت السعر (اختياري)',`services.${i}.priceNote`,s.priceNote||'')}</div>
    <div class="row"><span class="hint">مناسبة لـ:</span>${Object.entries(AUD).map(([k,l])=>`<label class="mini"><input type="checkbox" data-aud="${k}" data-i="${i}" ${(s.a||[]).includes(k)?'checked':''}> ${l}</label>`).join('')}
