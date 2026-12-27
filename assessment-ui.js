@@ -83,7 +83,7 @@ function renderQuestion(model){
  const safeguards=firstNotice?model.safety.map(k=>D.safeguards[k]).filter(note=>note&&note!==q.note):[];
  if(q.multi&&q.key!=='skillsQ')hints.push('اختاروا كل ما ينطبق.');
  if(q.hint)hints.push(q.hint);
- if(q.key==='effects')hints.push('إذا زاد الجهد أو التكلفة فاختاروا الوصف الأقرب (لا تجمعوا بينهما).');
+ if(q.key==='effects')hints.push('إذا زاد الجهد أو التكلفة فاختاروا وصفًا واحدًا: زاد الجهد، أو زادت التكلفة، أو زاد الاثنان معًا.');
  const section=q.section==='البداية'?'التشخيص المجاني':(q.section||'التشخيص المجاني');
  const opts=isGrouped?renderMenu(q):'<div class="options'+(q.a.length>4?' two-col':'')+'">'+q.a.map(([id,label])=>optionHTML(q,id,label)).join('')+'</div>';
  const pin=q.parkable&&selected.length>0;

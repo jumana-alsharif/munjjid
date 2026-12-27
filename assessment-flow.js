@@ -85,7 +85,7 @@ const otherOptions={
  strength:['6'],risk:['5'],waitQ:['5'],direction:['4'],board:['6'],resultFocus:['5'],set_time:['timeOther'],
  set_trust:['trustOther'],set_safe:['safeOther'],set_change:['changeOther'],timeReason:['other'],fairArea:['other'],
  rollout:['other'],gapQ:['5'],rewardQ:['4'],hiringQ:['7'],startQ:['6'],keepQ:['6'],volQ:['8'],reachQ:['4'],
- complaintQ:['4'],trustQ:['4'],payStep:['4'],buyQ:['7'],resourcesQ:['4'],infoQ:['8'],systemQ:['7'],
+ complaintQ:['4'],trustQ:['4'],payStep:['6','4'],buyQ:['7'],resourcesQ:['4'],infoQ:['8'],systemQ:['7'],
  reportQ:['6'],continuityQ:['7']
 }
 function allowsText(key,answer,safety){
@@ -394,10 +394,10 @@ function read(seq){
     if(!x.main.length)askMore('نتحقّق من موضع التعثّر في متابعة الشكوى.')
     break
    case 'confidence':
-    a=q('trustQ');if(a.includes('1')){t(37);x.mode='now';x.tx='أخبرنا بعض المستفيدين أن ثقتهم بنا تراجعت.'}
-    else if(a.includes('2')){x.mode='now';x.tx='لاحظنا تغيّرًا في تعامل بعض المستفيدين معنا.'}
-    else if(a.includes('3'))x.tx='نخشى أن تتراجع ثقة المستفيدين بنا مستقبلًا.'
-    else x.tx='نشعر بالقلق بشأن ثقة المستفيدين بنا.'
+    a=q('trustQ')
+    if(a.includes('1')){t(37);x.mode='now'}
+    else if(a.includes('2'))x.mode='now'
+    else if(a.includes('3'))noteRisk()
     if(a.includes('2')){v(37);n('تغيّر التعامل وحده لا يثبت فقدان الثقة.')}
     if(a.includes('3')){if(!intersects(a,'1','2'))noteRisk();v(37)}
     if(!x.main.length&&!x.verify.length)askMore('نستوضح ما أثار القلق.')
@@ -668,7 +668,7 @@ function read(seq){
     processSelection(ids)
     if(issues.some(viable)&&ask('extend',null,issues.every(x=>['unknownState','problemSignal'].includes(x.key))?{
       t:'هل تريدون مراجعة عامة للعمل لأن الموضوع لم يتّضح بعد؟',
-      note:'إن اخترتم نعم، نضيف أسئلة قصيرة عن أهداف العمل وطريقته ثم تظهر الخلاصة.',
+      note:'إن اخترتم نعم، نضيف أسئلة قصيرة عن الأهداف ونقاط القوة ثم قائمة بموضوعات إضافية. أما أسئلة طريقة العمل الحالية والأثر فتُطرح على الجميع بعد اختيار الموضوعات.',
       a:[['no','لا، لا نريد مراجعة عامة الآن.'],['yes','نعم، نريد مراجعة عامة.']]
     }:{})[0]==='yes')wide()
   }
@@ -815,7 +815,7 @@ function summary(m,team={}){
  const group=Object.values(status)
  const notes=(m.goals||[]).map(y=>y.title+' · '+y.label)
  const growthNo=Q.growth.a.find(o=>o[0]==='6')?.[1],growthUnknown=Q.growth.a.find(o=>o[0]==='7')?.[1]
- if(m.context.length&&!m.context.includes(growthNo))notes.push(...m.context.map(v=>v===growthUnknown?'لم تتّضح طريقة العمل الحالية.':v))
+ if(m.context.length&&!m.context.includes(growthNo))notes.push(...m.context.map(v=>v===growthUnknown?'لم يُحدَّد بعد ما يصف طريقة العمل الحالية.':v))
  const intro=group.length?'':m.goalObservation||m.openContext?
    'لم تختاروا موضوعًا لمراجعته. تظهر ملاحظاتكم أدناه، ويمكنكم تعديل اختياراتكم إذا أردتم التوسّع في أحدها.':
    'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'
