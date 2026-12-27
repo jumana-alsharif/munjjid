@@ -1,0 +1,111 @@
+// Run with node --test. All responses are synthetic and stay in this process.
+const test = require('node:test')
+const assert = require('node:assert/strict')
+require('./assessment-data.js')
+require('./assessment-flow.js')
+const flow = globalThis.MunjidFlow
+const data = globalThis.ASSESSMENT_DATA
+
+// Each step states what a visitor expects to see before making a choice.
+function visit(...steps) {
+  let history = []
+  for (const [key, value, options] of steps) {
+    const { next } = flow.read(history)
+    assert.equal(next?.id, key, 'Expected ' + key + ', got ' + (next?.id || 'summary'))
+    const answer = Array.isArray(value) ? value : [value]
+    history = flow.submit(history, answer, options)
+  }
+  const model = flow.read(history)
+  assert.equal(model.unused, 0)
+  return { history, model, next: model.next, summary: flow.summary(model) }
+}
+
+const focus = (...ids) => [['start', 'focus'], ['menu', ids]]
+const study = ['intent', 'study']
+const finish = [['extend', 'no'], ['growth', '6']]
+const noEffects = ['effects', 'none']
+
+test('حماية الوصف تبدأ قبل أول سؤال مهما كان ترتيب اختيار الموضوع الحساس', () => {
+  for (const [id,flag] of [['privacy','protect'], ['compliance','sensitive'], ['set_safe','safe']]) {
+    for (const ids of [['extra',id],[id,'extra']]) {
+      const { model } = visit(...focus(...ids))
+      assert.ok(model.safety.includes(flag), ids.join(','))
+    }
+    const { history, model, summary } = visit(...focus('extra',id), study,
+      ['extra/otherKind', '1', {text:'نص تجريبي خاص'}])
+    assert.equal(history.at(-1).text, '')
+    assert.ok(!JSON.stringify([model,summary]).includes('نص تجريبي خاص'))
+  }
+})
+
+// Exercise the same delegated actions as the public page. Layout runs separately in WebKit.
+function page() {
+  const handlers = {}
+  const app = {innerHTML:''}
+  const document = {
+    getElementById: id => id === 'app' ? app : null,
+    addEventListener: (name, handle) => { handlers[name] = handle }
+  }
+  const context = { ASSESSMENT_DATA: data, MunjidFlow: flow, document, requestAnimationFrame() {} }
+  const code = require('node:fs').readFileSync(require.resolve('./assessment-ui.js'), 'utf8')
+  require('node:vm').runInNewContext(code, context)
+  function click(action, id) {
+    assert.ok(app.innerHTML.includes('data-action="'+action+'"'+(id!=null?' data-id="'+id+'"':'')), action+' '+(id||''))
+    handlers.click({target:{closest:()=>({dataset:{action,id}})},preventDefault(){}})
+  }
+  const choose = id => click('toggle-opt',id)
+  function answer(...ids) {
+    ids.forEach(choose)
+    assert.ok(!app.innerHTML.includes('data-action="submit" disabled'))
+    click('submit')
+  }
+  function type(value) {
+    assert.ok(app.innerHTML.includes('id="extra-text"'))
+    handlers.input({target:{id:'extra-text', value}})
+  }
+  return { get html(){return app.innerHTML}, click, choose, answer, type }
+}
+
+test('يمكن إلغاء التأجيل عندما يبقى موضوع واحد بعد إزالة الاختيار الآخر', () => {
+  for (const start of ['focus','general']) {
+    const p = page()
+    p.answer(start)
+    if (start === 'general') {p.answer('1');p.answer('1');p.answer('8')}
+    p.choose('miss');p.choose('decline');p.click('toggle-park','miss')
+    p.choose('decline')
+    p.click('toggle-park','miss')
+    p.answer()
+    assert.ok(p.html.includes(data.qs.intent.t))
+  }
+})
+
+test('الرجوع بعد التأجيل يعيد المسودة دون إدخالها في التقييم أو الخلاصة', () => {
+  const p = page()
+  p.answer('focus');p.answer('extra','miss');p.answer('study')
+  p.choose('1');p.type('وصف <مؤجل>');p.click('defer')
+  assert.ok(p.html.includes(data.qs.resultFocus.t))
+  p.click('back')
+  assert.ok(p.html.includes('data-id="1" aria-pressed="true"'))
+  assert.ok(p.html.includes('وصف &lt;مؤجل&gt;'))
+  p.click('defer');p.answer('2');p.answer('no');p.answer('6');p.answer('none')
+  assert.ok(p.html.includes('مؤجّل باختياركم'))
+  assert.ok(!p.html.includes('وصف &lt;مؤجل&gt;'))
+})
+
+test('لا يعرض الموضوع المؤجل وصفًا سابقًا عند تأجيل سؤال متابع له', () => {
+  const {summary} = visit(...focus('extra','miss'), study,
+    ['extra/otherKind','2',{text:'وصف الخطر'}],['extra/risk',[],{defer:true}],
+    ['miss/resultFocus','2'],...finish,noEffects)
+  const later = summary.listed.find(x=>x.state==='later')
+  assert.deepEqual(later.facts,[])
+})
+
+test('إذا ظهر موضوع حساس لاحقًا يُحجب الوصف عن الخلاصة وتظل العودة ممكنة', () => {
+  const steps = [...focus('extra','info'),study,['extra/otherKind','1',{text:'وصف شخصي'}]]
+  const first = visit(...steps)
+  assert.ok(JSON.stringify(first.summary).includes('وصف شخصي'))
+  const {model, summary, history} = visit(...steps,['info/infoQ','7'])
+  assert.ok(model.safety.includes('protect'))
+  assert.ok(!JSON.stringify([model.hist,summary]).includes('وصف شخصي'))
+  assert.deepEqual(flow.read(history.slice(0,-1)).hist, first.model.hist)
+})

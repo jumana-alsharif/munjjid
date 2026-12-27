@@ -77,6 +77,9 @@ return result
 const Flow=(()=>{
 const Q=D.qs,I=D.inventory, uniq=a=>[...new Set(a)], intersects=(a,...keys)=>keys.some(k=>a.includes(k)),menuItems=Q.menu.a.map(o=>o[0])
 const specialist='التنفيذ أو الخدمة المتخصّصة وحدها خارج نطاق التشخيص.'
+function allowsText(key,answer,safety){
+ return !safety.length&&((key==='effects'&&answer.includes('other'))||(key==='otherKind'&&!answer.includes('4')))
+}
 function valid(q,a){
  if(!Array.isArray(a)||!a.length||a.length!==uniq(a).length||(!q.multi&&a.length>1))return false
  if(a.some(x=>!q.a.some(o=>o[0]===x)))return false
@@ -117,7 +120,7 @@ function read(seq){
   if(parked.length<answer.length)parked.forEach(k=>postponed.add(k))
   const extraText=(incoming.text||'').trim().slice(0,140)
   const details={id,key,t:q.t,parked,issue:x?.key||'',nav:q.menu?uniq(q.a.map(([k])=>I[k]?.cat).filter(k=>k&&!['res','misc'].includes(k))).length:0,section:scopeStage,who:q.who,answer,labels,shown,choices:q.a.length,menu:!!q.menu,deferred:!answer.length,reused:!!(q.previous&&incoming.reuse&&answer.join()===q.previous.answer.join())}
-  if(extraText&&((key==='effects'&&answer.includes('other'))||(key==='otherKind'&&!answer.includes('4')))&&!result.safety.length){details.text=extraText;if(x)x.wording=extraText}
+  if(extraText&&allowsText(key,answer,result.safety)){details.text=extraText;if(x)x.wording=extraText}
   hist.push(details)
   if(!answer.length)throw skip
   if(x)x.answers.push({key,labels,answer,reused:details.reused})
@@ -209,8 +212,6 @@ function read(seq){
     return true
   }
   function auditScope(){return x.scope?true:sc()}
-  if(base.safety)flag('safe')
-  if(base.protect)flag(base.protect===1?'protect':'sensitive')
   if(need==='execute')return off(specialist)
   if(!base.series&&!captureScope())return
   if(base.series){
@@ -536,6 +537,12 @@ function read(seq){
    ids=ids.filter(k=>!has(k)&&I[k])
    if(!ids.length)return
    result.selected.push(...ids)
+   // Apply safeguards to the whole selection before asking about its first topic.
+   for(const key of ids){
+     const base=I[key]
+     if(base.safety)flag('safe')
+     if(base.protect)flag(base.protect===1?'protect':'sensitive')
+   }
    const active=ids.filter(k=>!postponed.has(k))
    isMany=active.length>1
    const sole=active.length===1?I[active[0]]:null
@@ -546,14 +553,17 @@ function read(seq){
     const base=I[k],x=item(k,base.tx,base.mode||'now')
     x.axis=base.axis
     x.main=base.tools.slice();x.verify=(base.check||[]).slice();x.delay=!!base.delay
-    if(base.safety)flag('safe')
-    if(base.protect)flag(base.protect===1?'protect':'sensitive')
     const before=issues.length
     try{if(postponed.has(k))throw skip;detail(x,k)}
     catch(e){
       if(e!==skip)throw e
       issues.splice(before)
-      x.main=[];x.verify=[];x.notes=['يمكن العودة إلى هذا الموضوع. لم يُقيّم ولم يُسعّر.'];x.state='later';x.outside=[];x.delay=false;x.partial=false;x.answers=[];x.omit=false;x.tx=base.tx
+      const later=item(k,base.tx,base.mode)
+      later.axis=base.axis
+      stop(later,'later','يمكن العودة إلى هذا الموضوع. لم يُقيّم ولم يُسعّر.')
+      for(const h of hist)if(h.issue===k)delete h.text
+      add(later)
+      continue
     }
     record(x,base)
    }
@@ -659,6 +669,13 @@ function read(seq){
   }
   result.done=true
  }catch(e){if(e!==pause)throw e}
+ // A later answer can disclose a sensitive topic. Redact the presentation,
+ // keeping the original step available only if the visitor goes back.
+ if(result.safety.length&&hist.some(h=>h.text)){
+    result.hiddenDescription=true
+    for(const step of hist)delete step.text
+    for(const issue of issues)delete issue.wording
+ }
  for(const x of issues){
     if(['none','out','later','ask'].includes(x.state)){x.main=[];x.verify=[]}
     x.main=uniq(x.main).filter(t=>!D.support.includes(t))
@@ -672,12 +689,13 @@ function read(seq){
  return result
 }
 function submit(seq,answer,extra={}){
- const q=read(seq).next
+ const {next:q,safety}=read(seq)
  if(!q||(!extra.defer&&!valid(q,answer))||(extra.defer&&!q.defer))throw Error('إجابة غير متاحة في المسار')
  const seen=q.menu?uniq([...(extra.shown||[]),...q.a.filter(([id])=>['res','misc'].includes(I[id]?.cat)||!I[id]||!extra.shown&&answer.some(k=>I[k]?.cat===I[id]?.cat)).map(([id])=>id)]):[]
  const parked=q.menu&&extra.parked?uniq(extra.parked):[]
  if(parked.length&&(parked.length>=answer.length||parked.some(k=>!answer.includes(k)||!I[k])))throw Error('اختاروا موضوعًا واحدًا على الأقل لمراجعته الآن.')
- return seq.concat({id:q.id,parked,text:String(extra.text||'').trim().slice(0,140),answer:answer.slice(),defer:!!extra.defer,reuse:!!extra.reuse,shown:seen})
+ const text=!extra.defer&&allowsText(q.key,answer,safety)?String(extra.text||'').trim().slice(0,140):''
+ return seq.concat({id:q.id,parked,text,answer:answer.slice(),defer:!!extra.defer,reuse:!!extra.reuse,shown:seen})
 }
 function decision(x,v={}){
  if(x.state==='later')return ['later','مؤجّل باختياركم. لم نقيّمه.']
@@ -741,7 +759,7 @@ function summary(m,team={}){
  const intro=group.length?'':'لم يظهر من الإجابات ما يستدعي تشخيصًا مدفوعًا حاليًا. لا يكفي هذا التقييم لاستبعاد جميع المخاطر.'
  return {group,listed,intro,positive:m.positive,context:uniq(notes),effects:m.effects,safety:m.safety.map(s=>D.safeguards[s])}
 }
-return {read,valid,toggle,submit,decision,describe,summary}
+return {read,valid,toggle,submit,decision,describe,summary,allowsText}
 })();
 globalThis.MunjidFlow=Flow;
 })();

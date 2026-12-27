@@ -59,32 +59,36 @@ function renderQuestion(model){
  const allParked=isGrouped&&selected.length>0&&state.ui.parked.length>=selected.length;
  const valid=Flow.valid(q,selected)&&!allParked;
  const reuseOk=!!(q.previous&&Flow.valid(q,q.previous.answer));
- const showText=((q.key==='effects'&&selected.includes('other'))||(q.key==='otherKind'&&!selected.includes('4')))&&!model.safety.length;
+ const showText=Flow.allowsText(q.key,selected,model.safety);
  const soloLabels=(q.solo||[]).map(id=>q.a.find(o=>o[0]===id)).filter(Boolean).map(o=>o[1]);
  const hints=[];
+ const last=model.hist.at(-1);
+ const firstNotice=last?.menu||last?.key==='infoQ'||last?.key==='set_trust';
+ const safeguards=firstNotice?model.safety.map(k=>D.safeguards[k]).filter(note=>note&&note!==q.note):[];
  if(q.multi)hints.push('يمكن اختيار أكثر من إجابة.');
  if(soloLabels.length)hints.push('تُختار «'+soloLabels.join('» أو «')+'» بمفردها.');
  if(q.sets&&q.sets.length)hints.push('الخيارات المتعارضة لا تُجمع معًا.');
  const section=q.section==='البداية'?'التشخيص المجاني':(q.section||'التشخيص المجاني');
  const opts=isGrouped?renderMenu(q):'<div class="options'+(q.a.length>4?' two-col':'')+'">'+q.a.map(([id,label])=>optionHTML(id,label,!!q.multi,selected.includes(id))).join('')+'</div>';
  let parkBox='';
- if(isGrouped&&selected.length>1){
-  parkBox='<div class="park-box"><div class="between"><strong>تأجيل بعض المواضيع</strong><span class="hint">أبقوا موضوعًا واحدًا على الأقل للمتابعة</span></div><span class="hint">يمكن تأجيل موضوع ليبقى في الملخص دون تقييمه الآن.</span><div class="park-chips">'+selected.map(id=>{
+ if(isGrouped&&(selected.length>1||allParked)){
+  parkBox='<div class="park-box"><div class="between"><strong>الموضوعات المختارة</strong><span class="hint">أبقوا موضوعًا واحدًا على الأقل للمتابعة</span></div><span class="hint">يظهر الموضوع المؤجّل في الخلاصة دون تقييم. يمكنكم إلغاء تأجيله هنا.</span><div class="park-chips">'+selected.map(id=>{
    const on=state.ui.parked.includes(id);
-   return '<button type="button" class="park-chip'+(on?' parked':'')+'" data-action="toggle-park" data-id="'+esc(id)+'" aria-pressed="'+(on?'true':'false')+'">'+(on?'مؤجّل: ':'تأجيل: ')+esc(I[id]?.tx||id)+'</button>';
+   return '<button type="button" class="park-chip'+(on?' parked':'')+'" data-action="toggle-park" data-id="'+esc(id)+'" aria-pressed="'+(on?'true':'false')+'">'+(on?'إلغاء تأجيل «':'تأجيل «')+esc(I[id]?.tx||id)+'»</button>';
   }).join('')+'</div></div>';
  }
  const prevBox=q.previous?'<div class="reuse-box"><span>سبق أن اخترتم عن هذا السؤال ضمن «'+esc(q.previous.label)+'»: '+esc(q.previous.answer.map(v=>(q.a.find(o=>o[0]===v)||[v,v])[1]).join('، '))+'</span><span><button type="button" class="btn-outline" data-action="reuse"'+(reuseOk?'':' disabled')+'>استخدام الإجابة نفسها</button></span></div>':'';
- const textBox=showText?'<div class="extra-text"><label for="extra-text">وصف قصير إضافي (اختياري)</label><textarea id="extra-text" maxlength="140" rows="2" placeholder="١٤٠ حرفًا كحدّ أقصى">'+esc(state.ui.text)+'</textarea></div>':'';
+ const textBox=showText?'<div class="extra-text"><label for="extra-text">وصف قصير إضافي (اختياري)</label><span class="hint" id="text-hint">تجنّبوا الأسماء والمعلومات الحساسة. سيظهر الوصف في الخلاصة.</span><textarea id="extra-text" aria-describedby="text-hint" maxlength="140" rows="2" placeholder="١٤٠ حرفًا كحدّ أقصى">'+esc(state.ui.text)+'</textarea></div>':'';
  const errBox=state.error?'<div class="warn">'+esc(state.error)+'</div>':'';
  return '<article class="q-card">'+
   '<div class="q-top"><span class="eyebrow">'+esc(section)+'</span><span class="q-step">سؤال '+ar(model.hist.length+1)+'</span></div>'+
   (q.who?'<p class="q-lead">'+esc(q.who)+'</p>':'')+
   '<h2 class="q-title" id="q-title" tabindex="-1">'+esc(q.t)+'</h2>'+
+  safeguards.map(note=>'<div class="warn">'+esc(note)+'</div>').join('')+
   (q.note?'<div class="notice">'+esc(q.note)+'</div>':'')+
   (hints.length?'<p class="hint">'+esc(hints.join(' '))+'</p>':'')+
   prevBox+opts+parkBox+textBox+errBox+
-  (allParked?'<div class="warn">أبقوا موضوعًا واحدًا على الأقل غير مؤجّل حتى نستطيع تقييمه الآن.</div>':'')+
+  (allParked?'<div class="warn" role="status">للمتابعة، ألغوا تأجيل أحد الموضوعات أو اختاروا موضوعًا آخر.</div>':'')+
   '<div class="actions">'+
    '<div class="actions-main"><button type="button" class="btn" data-action="submit"'+(valid?'':' disabled')+'>متابعة</button>'+
    (q.defer?'<button type="button" class="btn-outline" data-action="defer">تأجيل هذا الموضوع</button>':'')+'</div>'+
@@ -153,6 +157,7 @@ function renderSummary(model){
   '<h2 class="q-title" id="q-title" tabindex="-1">خلاصة إجاباتكم</h2>'+
   '<p class="result-lead">هذه قراءة أولية مبنية على اختياراتكم. يمكنكم مراجعة إجاباتكم أو طباعة الخلاصة قبل مغادرة الصفحة.</p>'+
   safety+
+  (model.hiddenDescription?'<p class="hint">حجبنا الوصف المكتوب عن الخلاصة والطباعة لحماية الخصوصية.</p>':'')+
   '<section class="result-section"><h3>أبرز ما ظهر من إجاباتكم</h3>'+main+'</section>'+
   (extras.length?'<div class="result-extras">'+extras.join('')+'</div>':'')+
   '<details class="answers-review"><summary><span>مراجعة إجاباتكم</span><span class="hint">'+ar(model.hist.length)+' سؤالًا</span></summary><div class="answers-body"><ol class="answers-list">'+(answers||'<li>لا توجد إجابات.</li>')+'</ol></div></details>'+
@@ -184,6 +189,8 @@ function submitCurrent(mode){
   if(mode==='defer'){
    if(!q.defer)throw Error('لا يمكن تأجيل هذا السؤال.');
    hist=Flow.submit(state.history,[],{defer:true});
+   // Only Back can restore this unfinished answer. It is not an assessment response.
+   hist.at(-1).draft=state.ui;
   }else if(mode==='reuse'){
    if(!q.previous||!Flow.valid(q,q.previous.answer))throw Error('لا يمكن استخدام الإجابة السابقة هنا.');
    hist=Flow.submit(state.history,q.previous.answer.slice(),{reuse:true});
@@ -194,7 +201,7 @@ function submitCurrent(mode){
     if(parked.length>=state.ui.answer.length)throw Error('أبقوا موضوعًا واحدًا على الأقل غير مؤجّل.');
     if(parked.length)extra.parked=parked.slice();
    }
-   if((q.key==='effects'&&state.ui.answer.includes('other'))||(q.key==='otherKind'&&!state.ui.answer.includes('4')))extra.text=state.ui.text;
+   if(Flow.allowsText(q.key,state.ui.answer,model.safety))extra.text=state.ui.text;
    hist=Flow.submit(state.history,state.ui.answer.slice(),extra);
   }
   state.history=hist;resetUi();state.focus=true;state.scroll=true;render();
@@ -236,7 +243,8 @@ document.addEventListener('click',e=>{
  if(action==='reuse'){submitCurrent('reuse');return}
  if(action==='back'){
   if(state.history.length){
-   const {answer,parked,text}=state.history.pop();
+   const step=state.history.pop();
+   const {answer,parked,text}=step.draft||step;
    state.ui={answer,parked,text};state.error='';
    for(const id of answer)if(I[id]?.cat)state.openCats.add(I[id].cat);
    state.focus=true;state.scroll=true;render();
