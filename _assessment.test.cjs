@@ -244,3 +244,89 @@ test('يمكن اعتماد إجابة سابقة بوضوح أو اختيار �
   assert.equal(different.model.hist.at(-1).reused,false)
   assert.deepEqual(different.model.hist.at(-2).answer,['1','3'])
 })
+
+test('المجالات تعطي أمثلة قبل فتحها، ولا يقرأ الزائر الخيارات المنفردة مرتين', () => {
+  const p=page()
+  p.answer('general');p.answer('1');p.answer('1');p.answer('7')
+  for(const [id,,example] of data.cats){
+    if (id!=='res') assert.ok(p.html.includes(example),id)
+  }
+  for(const value of ['nothing','uncertain','unsureGeneral']){
+    const label=data.qs.generalMenu.a.find(([id])=>id===value)[1]
+    assert.equal(p.html.split(label).length-1,1)
+  }
+})
+
+test('التراجع عن جواب منفرد يعيد الاختيارات المتعددة وتأجيلها', () => {
+  const p=page()
+  p.answer('focus');p.choose('miss');p.choose('decline');p.click('toggle-park','decline')
+  p.choose('uncertain')
+  assert.ok(!p.html.includes('class="park-chip parked"'))
+  p.click('undo-choice')
+  assert.ok(p.html.includes('class="park-chip parked"'))
+  p.answer();p.answer('study')
+  assert.ok(p.html.includes('لم نحقّق النتائج'))
+})
+
+test('السؤال العام عن الأثر لا يطلب تكرار تأخر معلوم أو نسب أثر إلى موضوع بعينه', () => {
+  const issue=visit(...focus('lateTask','decisions'),study,...finish)
+  assert.equal(issue.next.key,'effects')
+  assert.match(issue.next.a.find(([v])=>v==='delay')[1],/عمل آخر/)
+  assert.match(issue.next.note,/دون ربط/)
+  const costOnly=visit(...focus('decisions'),study,...finish,['effects','cost'])
+  assert.equal(costOnly.model.done,true)
+  assert.deepEqual(costOnly.summary.effects,['زادت التكلفة فقط.'])
+  assert.ok(visit(...focus('decisions'),study,...finish).next.a.some(([v])=>v==='delay'))
+})
+
+test('في موضوع واحد لا تتحدث الخيارات عن موضوعات أخرى، ويقتصر الاستيضاح على جدوى المراجعة', () => {
+  const single=visit(...focus('decisions'))
+  assert.ok(!single.next.a.some(([,text])=>text.includes('من موضوع إلى آخر')))
+  const combined=visit(...focus('decisions'),['intent','mixed'])
+  assert.equal(combined.next.key,'scope')
+  assert.match(combined.next.t,/هل تفيدكم/)
+  assert.deepEqual(combined.next.a.map(([key])=>key),['partial','external','maybe'])
+  const multiple=visit(...focus('decisions','priority'),['intent','mixed'])
+  assert.equal(multiple.next.a.length,5)
+})
+
+test('تظهر للزائر خلاصة الملاحظات والأثر والخطوة التالية فقط دون أسماء أدوات أو تسعير', () => {
+  const p=page()
+  p.answer('focus');p.answer('approval','delivery');p.answer('study');p.answer('2')
+  p.answer('no');p.answer('6');p.answer('quality');p.answer('6')
+  assert.ok(p.html.includes('خلاصة إجاباتكم'))
+  for(const label of Object.values(data.labels)) assert.ok(!p.html.includes(label),label)
+  assert.ok(p.html.includes('الخطوة التالية'))
+  assert.ok(p.html.includes('تراجعت جودة العمل'))
+  assert.doesNotMatch(p.html,/عرض سعر|أُرسلت إجاباتكم|يستحق تشخيصًا أعمق/)
+})
+
+test('الخلاصة تذكر نوع المساعدة الخارجية أو سبب الخروج، دون دعوة إلى لقاء أو شراء', () => {
+  for (const [topic,steps,detail] of [
+    ['measure',['study','2'],'متابعة التحسّن بعد التطبيق'],
+    ['tech',['external'],'إصلاح النظام'],
+    ['cash',['external'],'تقييم السيولة'],
+    ['set_safe',['inspect'],'فحص السلامة'],
+    ['retentionRisk',['study','3'],'لا نتوقّع استقالة']
+  ]) {
+    const p=page()
+    for (const a of ['focus',topic,...steps]) p.answer(a)
+    assert.ok(p.html.includes(detail),topic)
+    assert.ok(!p.html.includes('هل ترغبون أن نراجع الخلاصة معكم؟'),topic)
+    assert.doesNotMatch(p.html,/لقاء استيضاح|شراء الخدمة|عرض سعر/)
+  }
+})
+
+test('عند عدم تحقيق الأهداف لا تعرض المراجعة طمأنة مطلقة ولا تضيف فحصًا لم يُطلب', () => {
+  const p=page()
+  for(const v of ['general','3','1','7','nothing','6'])p.answer(v)
+  assert.ok(p.html.includes('لم نحقّقها.'))
+  assert.ok(p.html.includes('لم تختاروا موضوعًا لمراجعته'))
+  assert.ok(!p.html.includes('لم تظهر مؤشرات واضحة'))
+  const {summary}=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength','8'],
+    ['generalMenu','protectTrust'],study,['growth','6'])
+  assert.deepEqual(summary.listed.map(x=>x.key),['protectTrust'])
+  const clear=page()
+  for(const v of ['general','1','1','2','nothing','6'])clear.answer(v)
+  assert.ok(clear.html.includes('لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق'))
+})

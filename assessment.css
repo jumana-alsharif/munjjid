@@ -65,6 +65,9 @@ button,textarea{font:inherit;color:inherit}
 .opt{position:relative;display:flex;align-items:flex-start;gap:12px;width:100%;min-height:54px;padding:13px 16px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);text-align:start;cursor:pointer;font-size:15.5px;line-height:1.55;transition:border-color .18s,background .18s,transform .18s,box-shadow .18s}
 .opt::before{content:"";flex:0 0 18px;width:18px;height:18px;margin-top:3px;border-radius:50%;border:2px solid var(--muted);background:var(--paper)}
 .opt.multi::before{border-radius:5px}
+.opt small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.opt.checked small{color:inherit}
+.q-title + .hint,.q-card > .notice + .hint{margin-bottom:14px}
 .opt:hover{border-color:var(--ocean);background:var(--tint);transform:translateY(-1px)}
 .opt.checked{border-color:var(--selected);background:var(--selected);color:#fff;box-shadow:0 6px 18px rgba(11,45,107,.18)}
 .opt.checked::before{border-color:var(--orange);background:var(--orange);box-shadow:inset 0 0 0 3px var(--selected)}
@@ -72,10 +75,13 @@ button,textarea{font:inherit;color:inherit}
 .menu-section + .menu-section{margin-top:24px}
 .section-title{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .section-title h3{font-size:20px;font-weight:600;color:var(--ink)}
-.menu-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.menu-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
 .menu-group{border:1.5px solid var(--line);border-radius:16px;background:var(--bg);overflow:hidden}
 .menu-group summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;font-weight:600;line-height:1.5}
 .menu-group summary::-webkit-details-marker{display:none}
+.menu-group summary>span:first-child{flex:1}
+.menu-group summary .tag{flex:none}
+.menu-group summary:focus-visible,.answers-review summary:focus-visible{outline-offset:-4px;border-radius:14px}
 .menu-group summary::after{content:"+";flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--tint);color:var(--accent-text);font:600 19px/1 "Readex Pro"}
 .menu-group[open] summary::after{content:"−"}
 .menu-group[open] summary{border-bottom:1px solid var(--line);background:var(--tint)}
@@ -83,7 +89,7 @@ button,textarea{font:inherit;color:inherit}
 .menu-body{padding:14px;background:var(--paper)}
 .park-box{padding:14px;border-radius:14px;background:var(--tint);display:grid;gap:10px;margin-top:12px}
 .park-chips{display:flex;gap:8px;flex-wrap:wrap}
-.park-chip{border:1.5px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);padding:5px 12px;font-size:13.5px;cursor:pointer;text-align:start}
+.park-chip{border:1.5px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink);padding:8px 12px;min-height:44px;font-size:14px;cursor:pointer;text-align:start}
 .park-chip.parked{background:var(--selected);border-color:var(--selected);color:#fff}
 .reuse-box{padding:14px;border-radius:14px;background:var(--tint);display:grid;gap:10px;margin-top:12px}
 .extra-text{display:grid;gap:6px;margin-top:14px}
@@ -107,8 +113,10 @@ button,textarea{font:inherit;color:inherit}
 .result-item strong{font-size:16px}
 .facts{display:grid;gap:4px;color:var(--muted);font-size:14px}
 .facts span::before{content:"•";color:var(--orange);margin-inline-end:6px}
-.tool-note{display:grid;gap:4px;padding:10px 12px;border-radius:12px;background:var(--tint);font-size:13.5px;color:var(--muted)}
-.tool-note b{font-weight:600;color:var(--ink)}
+.next-step{padding:12px 14px;background:var(--tint);border-radius:12px;margin-top:16px;color:var(--ink);font-size:15px}
+.next-step b{display:block;font-weight:600}
+.boundary{font-size:14px;color:var(--muted)}
+.boundary b{display:block;color:var(--ink)}
 .result-extras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
 .result-extra{padding:16px 18px;border-radius:16px;background:var(--bg);border:1.5px solid var(--line)}
 .result-extra h4{font-size:16px;margin-bottom:8px}

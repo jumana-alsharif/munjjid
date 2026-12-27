@@ -4,19 +4,21 @@ const D=globalThis.ASSESSMENT_DATA;
 const Flow=globalThis.MunjidFlow;
 const I=D.inventory;
 const CATS=Object.fromEntries(D.cats.map(([id,name])=>[id,name]));
+const EXAMPLES=Object.fromEntries(D.cats.map(([id,,example])=>[id,example]));
 const GROUP_CATS=D.generalAnchor.filter(c=>c!=='res');
 const AR_DIGITS='٠١٢٣٤٥٦٧٨٩';
 const ar=n=>String(n).replace(/[0-9]/g,d=>AR_DIGITS[+d]);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const uniq=a=>[...new Set(a)];
 const state={history:[],ui:{answer:[],parked:[],text:''},openCats:new Set(),error:'',focus:true,scroll:false};
 
 function currentModel(){return Flow.read(state.history)}
 function resetUi(){state.ui={answer:[],parked:[],text:''};state.error=''}
 function tag(text,on){return '<span class="tag'+(on?' on':'')+'">'+esc(text)+'</span>'}
 
-function optionHTML(id,label,multi,selected){
- return '<button type="button" class="opt'+(multi?' multi':'')+(selected?' checked':'')+'" data-action="toggle-opt" data-id="'+esc(id)+'" aria-pressed="'+(selected?'true':'false')+'"><span>'+esc(label)+'</span></button>';
+function optionHTML(q,id,label){
+ const multi=q.multi,selected=state.ui.answer.includes(id);
+ const solo=q.solo?.includes(id)?'<small>تُختار بمفردها</small>':'';
+ return '<button type="button" class="opt'+(multi?' multi':'')+(selected?' checked':'')+'" data-action="toggle-opt" data-id="'+esc(id)+'" aria-pressed="'+(selected?'true':'false')+'"><span>'+esc(label)+solo+'</span></button>';
 }
 
 function renderMenu(q){
@@ -30,20 +32,22 @@ function renderMenu(q){
  let out='';
  if(res.length){
   const sel=res.filter(([id])=>state.ui.answer.includes(id)).length;
-  out+='<section class="menu-section"><div class="section-title"><h3>'+esc(CATS.res||'نتائج العمل')+'</h3><span class="hint">اختر ما ينطبق · '+ar(sel)+' من '+ar(res.length)+'</span></div><div class="options two-col">'+res.map(([id,l])=>optionHTML(id,l,true,state.ui.answer.includes(id))).join('')+'</div></section>';
+  out+='<section class="menu-section"><div class="section-title"><h3>'+esc(CATS.res||'نتائج العمل')+'</h3><span class="hint">اختياراتكم · '+ar(sel)+' من '+ar(res.length)+'</span></div><div class="options two-col">'+res.map(([id,l])=>optionHTML(q,id,l)).join('')+'</div></section>';
  }
- out+='<section class="menu-section"><div class="section-title"><h3>بقية الموضوعات</h3><span class="hint">افتحوا المجال الذي يناسبكم</span></div><div class="menu-groups">';
+ out+='<section class="menu-section"><div class="section-title"><h3>بقية الموضوعات</h3><span class="hint">افتحوا أي مجال لعرض خياراته.</span></div><div class="menu-groups">';
  for(const cat of GROUP_CATS){
   const items=byCat[cat]||[];
   if(!items.length)continue;
   const sel=items.filter(([id])=>state.ui.answer.includes(id)).length;
   const open=state.openCats.has(cat)?' open':'';
-  out+='<details class="menu-group" data-cat="'+cat+'"'+open+'><summary data-action="toggle-cat" data-cat="'+cat+'">'+esc(CATS[cat]||cat)+'<small>عدد الخيارات '+ar(items.length)+(sel?' · اخترتم '+ar(sel):'')+'</small></summary><div class="menu-body"><div class="options">'+items.map(([id,l])=>optionHTML(id,l,true,state.ui.answer.includes(id))).join('')+'</div></div></details>';
+  const full=items.length===D.qs.menu.a.filter(([id])=>I[id]?.cat===cat).length;
+  const preview=full?EXAMPLES[cat]:'الخيارات المتبقية '+ar(items.length);
+  out+='<details class="menu-group" data-cat="'+cat+'"'+open+'><summary data-action="toggle-cat" data-cat="'+cat+'"><span>'+esc(CATS[cat]||cat)+'<small>'+esc(preview)+'</small></span>'+(sel?tag('اخترتم '+ar(sel),true):'')+'</summary><div class="menu-body"><div class="options">'+items.map(([id,l])=>optionHTML(q,id,l)).join('')+'</div></div></details>';
  }
  out+='</div></section>';
  if(misc.length){
   const sel=misc.filter(([id])=>state.ui.answer.includes(id)).length;
-  out+='<section class="menu-section"><div class="section-title"><h3>خيارات أخرى</h3><span class="hint">'+ar(sel)+' من '+ar(misc.length)+'</span></div><div class="options two-col">'+misc.map(([id,l])=>optionHTML(id,l,true,state.ui.answer.includes(id))).join('')+'</div></section>';
+  out+='<section class="menu-section"><div class="section-title"><h3>خيارات أخرى</h3><span class="hint">'+ar(sel)+' من '+ar(misc.length)+'</span></div><div class="options two-col">'+misc.map(([id,l])=>optionHTML(q,id,l)).join('')+'</div></section>';
  }
  return out;
 }
@@ -51,7 +55,7 @@ function renderMenu(q){
 function renderQuestion(model){
  const q=model.next;
  if(!q)return '<div class="q-card"><div class="warn">تعذّر عرض السؤال التالي. أعد تحميل الصفحة للمحاولة من جديد.</div></div>';
- const isGrouped=q.key==='menu'||q.key==='generalMenu';
+ const isGrouped=q.menu;
  let selected=state.ui.answer.filter(v=>q.a.some(o=>o[0]===v));
  if(selected.length!==state.ui.answer.length)state.ui.answer=selected;
  if(q.parkable)state.ui.parked=state.ui.parked.filter(id=>selected.includes(id));
@@ -60,16 +64,14 @@ function renderQuestion(model){
  const valid=Flow.valid(q,selected)&&!allParked;
  const reuseOk=!!(q.previous&&Flow.valid(q,q.previous.answer));
  const showText=Flow.allowsText(q.key,selected,model.safety);
- const soloLabels=(q.solo||[]).map(id=>q.a.find(o=>o[0]===id)).filter(Boolean).map(o=>o[1]);
  const hints=[];
  const last=model.hist.at(-1);
  const firstNotice=last?.menu||last?.key==='infoQ'||last?.key==='set_trust';
  const safeguards=firstNotice?model.safety.map(k=>D.safeguards[k]).filter(note=>note&&note!==q.note):[];
- if(q.multi)hints.push('يمكن اختيار أكثر من إجابة.');
- if(soloLabels.length)hints.push('تُختار «'+soloLabels.join('» أو «')+'» بمفردها.');
- if(q.sets&&q.sets.length)hints.push('الخيارات المتعارضة لا تُجمع معًا.');
+ if(q.multi&&q.key!=='skillsQ')hints.push('اختاروا كل ما ينطبق.');
+ if(q.key==='effects')hints.push('للجهد والتكلفة، اختاروا الوصف الأقرب.');
  const section=q.section==='البداية'?'التشخيص المجاني':(q.section||'التشخيص المجاني');
- const opts=isGrouped?renderMenu(q):'<div class="options'+(q.a.length>4?' two-col':'')+'">'+q.a.map(([id,label])=>optionHTML(id,label,!!q.multi,selected.includes(id))).join('')+'</div>';
+ const opts=isGrouped?renderMenu(q):'<div class="options'+(q.a.length>4?' two-col':'')+'">'+q.a.map(([id,label])=>optionHTML(q,id,label)).join('')+'</div>';
  let parkBox='';
  if(q.parkable&&(selected.length>1||allParked)){
   parkBox='<div class="park-box"><div class="between"><strong>الموضوعات المختارة</strong><span class="hint">أبقوا موضوعًا واحدًا على الأقل للمتابعة</span></div><span class="hint">يظهر الموضوع المؤجّل في الخلاصة دون تقييم. يمكنكم إلغاء تأجيله هنا.</span><div class="park-chips">'+selected.map(id=>{
@@ -77,9 +79,10 @@ function renderQuestion(model){
    return '<button type="button" class="park-chip'+(on?' parked':'')+'" data-action="toggle-park" data-id="'+esc(id)+'" aria-pressed="'+(on?'true':'false')+'">'+(on?'إلغاء تأجيل «':'تأجيل «')+esc(q.a.find(([key])=>key===id)[1])+'»</button>';
   }).join('')+'</div></div>';
  }
- const prevBox=q.previous?'<div class="reuse-box"><span>سبق أن اخترتم عن هذا السؤال ضمن «'+esc(q.previous.label)+'»: '+esc(q.previous.answer.map(v=>(q.a.find(o=>o[0]===v)||[v,v])[1]).join('، '))+'</span><span><button type="button" class="btn-outline" data-action="reuse"'+(reuseOk?'':' disabled')+'>استخدام الإجابة نفسها</button></span></div>':'';
+ const prevBox=q.previous?'<div class="reuse-box"><span>إجابتكم السابقة عن «'+esc(q.previous.label)+'»: '+esc(q.previous.answer.map(v=>(q.a.find(o=>o[0]===v)||[v,v])[1]).join('، '))+'</span><span><button type="button" class="btn-outline" data-action="reuse"'+(reuseOk?'':' disabled')+'>تنطبق الإجابة نفسها هنا</button></span></div>':'';
  const textBox=showText?'<div class="extra-text"><label for="extra-text">وصف قصير إضافي (اختياري)</label><span class="hint" id="text-hint">تجنّبوا الأسماء والمعلومات الحساسة. سيظهر الوصف في الخلاصة.</span><textarea id="extra-text" aria-describedby="text-hint" maxlength="140" rows="2" placeholder="١٤٠ حرفًا كحدّ أقصى">'+esc(state.ui.text)+'</textarea></div>':'';
  const errBox=state.error?'<div class="warn">'+esc(state.error)+'</div>':'';
+ const undoBox=state.ui.undo?'<div class="notice between"><span role="status">استبدل هذا الاختيار إجابة لا تجتمع معه.</span><button class="btn-outline" type="button" data-action="undo-choice">استعادة الاختيارات السابقة</button></div>':'';
  return '<article class="q-card">'+
   '<div class="q-top"><span class="eyebrow">'+esc(section)+'</span><span class="q-step">سؤال '+ar(model.hist.length+1)+'</span></div>'+
   (q.who?'<p class="q-lead">'+esc(q.who)+'</p>':'')+
@@ -87,7 +90,7 @@ function renderQuestion(model){
   safeguards.map(note=>'<div class="warn">'+esc(note)+'</div>').join('')+
   (q.note?'<div class="notice">'+esc(q.note)+'</div>':'')+
   (hints.length?'<p class="hint">'+esc(hints.join(' '))+'</p>':'')+
-  prevBox+opts+parkBox+textBox+errBox+
+  prevBox+opts+undoBox+parkBox+textBox+errBox+
   (allParked?'<div class="warn" role="status">للمتابعة، ألغوا تأجيل أحد الموضوعات أو اختاروا موضوعًا آخر.</div>':'')+
   '<div class="actions">'+
    '<div class="actions-main"><button type="button" class="btn" data-action="submit"'+(valid?'':' disabled')+'>متابعة</button>'+
@@ -97,46 +100,29 @@ function renderQuestion(model){
  '</article>';
 }
 
-function groupCopy(g){
- const key=String(g.key).startsWith('price')?'price':g.key;
- const copy={
-  price:{title:'يستحق تشخيصًا أعمق',body:'نوصي بمتابعة هذا الموضوع مع فريق مُنجد.'},
-  review:{title:'يستحق مراجعة',body:'نقترح أن يراجع فريق مُنجد هذا الموضوع معكم ويحدد ما يمكن فحصه.'},
-  ask:{title:'يحتاج إلى توضيح',body:'قد يفيد لقاء قصير لتوضيح ما ترغبون في فهمه.'},
-  out:{title:'خارج نطاق التشخيص',body:'هذا الجزء خارج نطاق التشخيص التنظيمي، وقد يحتاج جهة متخصصة.'},
-  later:{title:'مؤجّل باختياركم',body:'لم يُقيّم الآن، ويمكن العودة إليه لاحقًا.'},
-  none:{title:'لا تظهر حاجة الآن',body:'لم تظهر حاجة إلى فحص إضافي لهذا الموضوع.'}
- };
- return copy[key]||{title:D.status[key]||key,body:g.body||''};
+// The public page has no team decision, booking or pricing step.
+const outcomes={
+ review:{title:'موضوعات تستحق المراجعة',step:'يمكن لفريق مُنجد مراجعة هذه الموضوعات معكم لتحديد مدى ملاءمة التشخيص.'},
+ ask:{title:'ما يحتاج إلى توضيح',step:'قد يفيدكم لقاء استيضاح مجاني قصير مع فريق مُنجد لتحديد ما تحتاجونه ومدى ملاءمة الخدمة.'},
+ out:{title:'خارج نطاق التشخيص',step:'تحتاج هذه الطلبات إلى مساعدة منفصلة عن التشخيص التنظيمي.'},
+ later:{title:'مؤجّل باختياركم',step:'لم نقيّم هذه الموضوعات. يمكنكم تعديل اختياراتكم للعودة إليها.'},
+ none:{title:'لا تظهر حاجة الآن',step:'لا تشير هذه الواقعة وحدها إلى حاجة لتشخيص أعمق.'}
+};
+
+function renderSubject(row){
+ const facts=row.facts.map(f=>'<span>'+esc(f)+'</span>').join('');
+ const boundary=row.external.length?'<div class="boundary">'+(row.partial?'<b>خارج نطاق المراجعة</b> ':'')+esc(row.external.join(' '))+'</div>':'';
+ return '<div class="result-item"><strong>'+esc(row.label)+'</strong>'+
+  (facts?'<div class="facts">'+facts+'</div>':'')+boundary+'</div>';
 }
 
 function renderSummary(model){
- const s=Flow.summary(model,{});
- const merged=new Map();
- for(const g of s.group){
-  const key=String(g.key).startsWith('price')?'price':g.key;
-  if(!merged.has(key))merged.set(key,{key,subjects:[]});
-  merged.get(key).subjects.push(...g.subjects);
- }
- const groups=[...merged.values()].map(g=>{
-  const c=groupCopy(g),key=g.key;
-  const subjects=g.subjects.map(row=>{
-   const issue=model.issues.find(x=>x.key===row.key);
-   const rec=issue?uniq(issue.main).map(n=>D.labels[n]).filter(Boolean):[];
-   const ver=issue?uniq(issue.verify).map(n=>D.labels[n]).filter(Boolean):[];
-   const bits=[];
-   if(row.facts&&row.facts.length)bits.push('<div class="facts">'+row.facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</div>');
-   if(row.partial)bits.push(tag('يشمل جزءًا يحتاج مختصًا'));
-   if(row.external&&row.external.length&&key!=='out')bits.push('<div class="warn">'+row.external.map(x=>esc(x)).join(' ')+'</div>');
-   if((rec.length||ver.length)&&!['out','later','none'].includes(key)){
-    const t=[];
-    if(rec.length)t.push('<div><b>ما قد يساعد على الفهم</b> '+esc(rec.join('، '))+'</div>');
-    if(ver.length)t.push('<div><b>قد نحتاج للتحقق من</b> '+esc(ver.join('، '))+'</div>');
-    bits.push('<div class="tool-note">'+t.join('')+'</div>');
-   }
-   return '<div class="result-item"><strong>'+esc(row.label)+'</strong>'+(bits.length?'<div class="stack">'+bits.join('')+'</div>':'')+'</div>';
-  }).join('');
-  return '<div class="result-group"><h4>'+esc(c.title)+' '+tag(ar(g.subjects.length)+' بند',key==='price'||key==='review')+'</h4><p>'+esc(c.body)+'</p>'+subjects+'</div>';
+ const s=Flow.summary(model);
+ const groups=s.group.map(g=>{
+  const {title,step}=outcomes[g.key];
+  return '<div class="result-group"><h4>'+esc(title)+'</h4>'+
+   g.subjects.map(renderSubject).join('')+
+   '<div class="next-step"><b>الخطوة التالية</b><p>'+esc(step)+'</p></div></div>';
  }).join('');
  const answers=model.hist.map((h,i)=>{
   let ans=!h.answer.length?'أجّلتم هذا الموضوع':h.labels.join('، ');
@@ -149,19 +135,19 @@ function renderSummary(model){
  const safety=model.safety.map(k=>D.safeguards[k]).filter(Boolean).map(w=>'<div class="warn"><strong>تنبيه حماية:</strong> '+esc(w)+'</div>').join('');
  const extras=[];
  if(s.positive&&s.positive.length)extras.push('<div class="result-extra"><h4>ما يسير جيدًا كما وصفتم</h4><div class="row">'+s.positive.map(p=>tag(p,true)).join('')+'</div></div>');
- if(s.effects&&s.effects.length)extras.push('<div class="result-extra"><h4>الآثار التي ذكرتموها</h4><div class="row">'+s.effects.map(e=>tag(e)).join('')+'</div></div>');
+ if(s.effects&&s.effects.length)extras.push('<div class="result-extra"><h4>الأثر العام على العمل أو المستفيدين</h4><div class="row">'+s.effects.map(e=>tag(e)).join('')+'</div></div>');
  if(s.context&&s.context.length)extras.push('<div class="result-extra"><h4>ملاحظات من إجاباتكم</h4><ul>'+s.context.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul></div>');
- const main=groups||'<div class="notice">لم نرَ من إجاباتكم ما يستدعي فحصًا أعمق حاليًا. هذه قراءة أولية، ولا تستبعد وجود أمور لم تُذكر.</div>';
+ const main=groups||'<div class="notice">'+esc(s.intro)+'</div>';
  return '<article class="q-card">'+
   '<div class="q-top"><span class="eyebrow">التشخيص المجاني</span><span class="q-step">الخلاصة</span></div>'+
   '<h2 class="q-title" id="q-title" tabindex="-1">خلاصة إجاباتكم</h2>'+
-  '<p class="result-lead">هذه قراءة أولية مبنية على اختياراتكم. يمكنكم مراجعة إجاباتكم أو طباعة الخلاصة قبل مغادرة الصفحة.</p>'+
+  '<p class="result-lead">هذه قراءة أولية لما ذكرتموه. لم تُرسل إجاباتكم إلى الفريق.</p>'+
   safety+
   (model.hiddenDescription?'<p class="hint">حجبنا الوصف المكتوب عن الخلاصة والطباعة لحماية الخصوصية.</p>':'')+
   '<section class="result-section"><h3>أبرز ما ظهر من إجاباتكم</h3>'+main+'</section>'+
   (extras.length?'<div class="result-extras">'+extras.join('')+'</div>':'')+
   '<details class="answers-review"><summary><span>مراجعة إجاباتكم</span><span class="hint">'+ar(model.hist.length)+' سؤالًا</span></summary><div class="answers-body"><ol class="answers-list">'+(answers||'<li>لا توجد إجابات.</li>')+'</ol></div></details>'+
-  '<div class="summary-cta"><div><h3>هل ترغبون أن نراجع الخلاصة معكم؟</h3><p>يمكنكم العودة إلى الخدمات واختيار ما يناسبكم، أو التواصل مع فريق مُنجد لمناقشة النتيجة.</p></div><a class="btn" href="index.html#services">العودة إلى الخدمات</a></div>'+
+  '<div class="summary-cta no-print"><p>يمكنكم طباعة الخلاصة قبل مغادرة الصفحة. لا تُحفظ الإجابات بعد إعادة تحميلها.</p><a class="btn" href="index.html#services">العودة إلى الخدمات</a></div>'+
   '<div class="actions no-print"><div class="actions-main"><button type="button" class="btn-outline" data-action="back">تعديل آخر إجابة</button></div><div class="actions-secondary"><button type="button" class="btn-outline" data-action="print">طباعة الخلاصة</button><button type="button" class="btn-link" data-action="restart">إعادة البدء</button></div></div>'+
  '</article>';
 }
@@ -225,13 +211,21 @@ document.addEventListener('click',e=>{
  if(action==='toggle-opt'){
   const model=currentModel();if(model.done)return;
   const q=model.next,id=t.dataset.id;
-  state.ui.answer=q.multi?Flow.toggle(q,state.ui.answer,id):[id];
+  const {answer,parked,text}=state.ui;
+  const updated=Flow.toggle(q,answer,id);
+  state.ui.undo=q.multi&&answer.some(v=>v!==id&&!updated.includes(v))?{answer,parked,text}:null;
+  state.ui.answer=updated;
   if(q.parkable)state.ui.parked=state.ui.parked.filter(x=>state.ui.answer.includes(x));
   state.error='';render();
   requestAnimationFrame(()=>{const b=[...document.querySelectorAll('[data-action="toggle-opt"]')].find(x=>x.dataset.id===id);if(b)b.focus({preventScroll:true})});
   return;
  }
+ if(action==='undo-choice'&&state.ui.undo){
+  state.ui=state.ui.undo;
+  state.focus=true;state.scroll=true;render();return;
+ }
  if(action==='toggle-park'){
+  state.ui.undo=null;
   const id=t.dataset.id;if(!state.ui.answer.includes(id))return;
   state.ui.parked=state.ui.parked.includes(id)?state.ui.parked.filter(x=>x!==id):state.ui.parked.concat(id);
   render();

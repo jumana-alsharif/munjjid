@@ -101,7 +101,7 @@ const item=(key,tx,mode='now')=>({key,tx,mode,main:[],verify:[],notes:[],answers
 function read(seq){
  const result={hist:[],issues:[],positive:[],alerts:[],effects:[],context:[],next:null,done:false,selected:[],general:false,safety:[],hidden:[],unused:0}
  const {hist,issues,alerts}=result
- let pos=0,need='',isMany=false,scopeStage='البداية',freeScope=false
+ let pos=0,need='',combinedTopic='',isMany=false,scopeStage='البداية',freeScope=false
  const postponed=new Set()
  const pause={},skip={}
  function ask(key,x=null,config={}){
@@ -140,9 +140,15 @@ function read(seq){
  const flag=k=>{if(!result.safety.includes(k))result.safety.push(k)}
  function specialized(x,desc,opts={}){
   if(need==='study'&&!freeScope){x.scope='study';return true}
-  const a=ask("scope",x,{note:desc?'يفحص فريق مُنجد طريقة العمل. يتولّى مختصّ آخر '+desc+'.':Q.scope.note,...opts})[0]
+  const scopeQuestion=combinedTopic===x.key?D.combinedScope:{
+    note:desc?'يراجع فريق مُنجد طريقة العمل. يتولّى مختصّ آخر '+desc+'.':Q.scope.note
+  }
+  const a=ask('scope',x,{...scopeQuestion,...opts})[0]
   x.scope=a
-  if(a==='external'){outside(x,'تحتاج هذه الخدمة إلى جهة مختصّة خارج نطاق التشخيص.');return false}
+  if(a==='external'){
+    const reason=combinedTopic===x.key?'التشخيص لا يشمل تنفيذ الحلّ.':desc?'يحتاج هذا الجزء إلى مختصّ يتولّى '+desc+'.':specialist
+    outside(x,reason);return false
+  }
   if(a==='partial'){mark(x,desc||'التنفيذ أو الخدمة المتخصّصة');return true}
   if(a!=='study'){stop(x,'ask','نحتاج إلى توضيح فائدة فحص طريقة العمل بمفرده.');return false}
   return true
@@ -234,7 +240,7 @@ function read(seq){
     return true
   }
   function auditScope(){return x.scope?true:sc()}
-  if(need==='execute')return off(specialist)
+  if(need==='execute')return off(base.boundary?'يحتاج هذا الجزء إلى مختصّ يتولّى '+base.boundary+'.':specialist)
   if(!base.series&&!captureScope())return
   if(base.series){
     const picked=q(base.q),which=base.series
@@ -550,7 +556,11 @@ function read(seq){
    const sole=active.length===1?I[active[0]]:null
    const selfDescribes=sole&&['safe','change'].includes(sole.series)
    freeScope=!!(sole&&!sole.series&&((sole.askScope||sole.boundary)&&(!need||more)||!need&&sole.q==='otherKind'))
-   if(!freeScope&&!selfDescribes&&!need&&active.length)need=ask('intent')[0]
+   if(!freeScope&&!selfDescribes&&!need&&active.length){
+     const a=Q.intent.a.map(option=>sole&&option[0]==='mixed'?['mixed','نريد فهم المشكلة والمساعدة في تنفيذ الحلّ.']:option)
+     need=ask('intent',null,{a})[0]
+     if(sole&&need==='mixed')combinedTopic=active[0]
+   }
    let remaining=active.length
    for(let index=0;index<ids.length;index++){
     const k=ids[index]
@@ -594,11 +604,11 @@ function read(seq){
       scopeStage='موضوعات المراجعة العامة'
       processSelection(buckets,true)
    }
-   if(!intersects(buckets,'nothing','unsureGeneral')&&need!=='execute'&&!has('miss')&&!has('decline')&&!has('measure')&&!has('metric')&&(['2','3','5'].includes(goals)||proof==='3')){
-     const a=item('goalSignal',goals==='5'?'لم نحدّد أهدافًا للفترة.':goals==='2'||goals==='3'?'لم نحقّق كامل أهداف الفترة.':'لا توجد طريقة واضحة للتحقّق من النتائج.','explore')
-     a.axis=15;a.verify=[43];a.notes.push('نحدّد مع الجهة ما إذا كانت ترغب في فحص الأهداف والقياس قبل إضافة أيّ بند.');a.state='verify';a.condition='request';add(a)
+   // A general answer about targets is context, not an extra request for diagnosis.
+   result.goalObservation=['2','3','5'].includes(goals)||proof==='3'
+   if(result.goalObservation&&!['miss','decline','measure','metric'].some(has)){
+     alerts.push('تُعرض معلومات الأهداف كما وردت. لم تطلب الجهة فحصها، فلا نضيف لها بندًا.')
    }
-   if(intersects(buckets,'nothing','unsureGeneral')&&(['2','3','5'].includes(goals)||proof==='3'))alerts.push('تُعرض معلومات الأهداف كما وردت. لم تطلب الجهة فحصها، فلا نضيف لها بندًا.')
    if(goals==='4'||proof==='4'){
      alerts.push('لم تتّضح بعض معلومات الأهداف. لا نعتبر ذلك دليل نجاح أو إخفاق.')
      result.unknownGoals=true
@@ -647,17 +657,20 @@ function read(seq){
     scopeStage='ظروف العمل'
     const redundant=can().some(x=>x.growthKnown)
     const growth=ask('growth',null,redundant?{a:Q.growth.a.filter(o=>o[0]!=='4')}:{} )
-    result.context=hist.at(-1).labels
+     result.context=hist.at(-1).labels
+     result.openContext=intersects(growth,'2','5','7')
     if(intersects(growth,'3','4')&&!redundant){
       const x=item('grew',growth.includes('4')?Q.growth.a[3][1]:Q.growth.a[2][1])
       x.axis=25;x.condition='growth';maybe(x,7);x.notes.push('نراجع الصعوبة التي ظهرت بعد النمو فقط. النمو وحده لا يحدّد بندًا.');x.state='verify';add(x)
     }
     if(can().some(x=>x.mode==='now')){
      scopeStage='الأثر العام'
-     const delayed=can().some(x=>x.mode==='now'&&x.delay)
-     const eff=ask('effects',null,delayed?{note:'سبق أن ذكرتم التأخّر. لا يلزم اختياره مرّة أخرى.'}:{})
-     result.effects=hist.at(-1).labels.map((label,i)=>eff[i]==='other'&&hist.at(-1).text?hist.at(-1).text:label)
      const currentIssues=can().filter(x=>x.mode==='now')
+     const delayed=currentIssues.some(x=>x.delay)
+     const effectChoices=Q.effects.a.map(o=>delayed&&o[0]==='delay'?['delay','تأخّر إنجاز عمل آخر أو تقديم خدمة أخرى.']:o)
+     const note=currentIssues.length>1?'اختاروا الآثار عمومًا، دون ربط كل أثر بمشكلة محدّدة.':''
+     const eff=ask('effects',null,{a:effectChoices,note})
+     result.effects=hist.at(-1).labels.map((label,i)=>eff[i]==='other'&&hist.at(-1).text?hist.at(-1).text:label)
      for(const x of currentIssues.filter(x=>x.condition==='priority')){
        if(eff.includes('none'))stop(x,'none','حُسم ترتيب الأولويات ولم يظهر أثر إضافي.')
        else if(eff.includes('unknown')||currentIssues.length>1){
@@ -780,7 +793,9 @@ function summary(m,team={}){
  const group=Object.values(status)
  const notes=(m.goals||[]).map(y=>y.title+' · '+y.label)
  if(m.context.length&&!m.context.includes(Q.growth.a[5][1]))notes.push(...m.context.map(v=>v===Q.growth.a[6][1]?'لم تتّضح ظروف النموّ وطريقة العمل.':v))
- const intro=group.length?'':'لم يظهر من الإجابات ما يستدعي تشخيصًا مدفوعًا حاليًا. لا يكفي هذا التقييم لاستبعاد جميع المخاطر.'
+ const intro=group.length?'':m.goalObservation||m.openContext?
+   'لم تختاروا موضوعًا لمراجعته. تظهر ملاحظاتكم أدناه، ويمكنكم تعديل اختياراتكم إذا أردتم التوسّع في أحدها.':
+   'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'
  return {group,listed,intro,positive:m.positive,context:uniq(notes),effects:m.effects,safety:m.safety.map(s=>D.safeguards[s])}
 }
 return {read,valid,toggle,submit,decision,describe,summary,allowsText}
