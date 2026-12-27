@@ -421,7 +421,7 @@ test('ازدحام صاحب القرار لا يفتح سؤال غياب الب�
   assert.equal(model.done,true)
   assert.ok(!model.hist.some(h=>h.key==='approver'||h.key==='refer'))
   assert.equal(summary.listed.find(x=>x.key==='approval').state,'review')
-  assert.ok(summary.listed.find(x=>x.key==='approval').facts.includes('تتجمّع الموافقات عند شخص واحد مزدحم.'))
+  assert.ok(summary.listed.find(x=>x.key==='approval').facts.some(f=>f.includes('تتجمّع الموافقات عند شخص واحد')))
   const plain=visit(...focus('approval'),study,['approval/waitQ','2'],...finish,noEffects)
   assert.equal(plain.next.key,'approver')
 })

@@ -425,6 +425,7 @@ function read(seq){
    case 'buy':
     a=only('buyQ')
     if(['1','3'].includes(a))t(36)
+    else if(a==='9'){if(!auditScope())return;v(36);n('نراجع اختلاف حالات التوريد بين المورّدين أو الطلبات.')}
     else if(a==='7'&&x.wording){if(!auditScope())return;v(36);n('نراجع الاختلاف الذي وصفتموه في التوريد.')}
     else if(a==='5'||a==='7')askMore('نحتاج معرفة آخر خطوة في طلب الشراء.')
     else {if(!auditScope())return;v(36);n('لا يعني تأخّر المورّد وجود خلل داخلي.')}
@@ -618,7 +619,10 @@ function read(seq){
    const buckets=ask('generalMenu',null,{a:Q.generalMenu.a.filter(([id])=>!except.includes(id)).map(a=>a[0]==='nothing'&&result.selected.length?['nothing','لم نجد موضوعًا إضافيًا نريد مراجعته.']:a),t:result.selected.length?'هل هناك موضوع آخر تودّون فهمه أو تحسينه؟':Q.generalMenu.t})
    if(!intersects(buckets,'nothing','unsureGeneral')){
       scopeStage='موضوعات المراجعة العامة'
+      const prevStage=scopeStage
+      scopeStage='تفاصيل موضوعات المراجعة'
       processSelection(buckets,true)
+      scopeStage=prevStage
    }
    // A general answer about targets is context, not an extra request for diagnosis.
    result.goalObservation=['2','3','5'].includes(goals)||proof==='3'
@@ -630,7 +634,7 @@ function read(seq){
      result.unknownGoals=true
    }
    if(buckets.includes('unsureGeneral')||result.unknownGoals&&!issues.some(viable)&&!issues.length){
-     const a=item('wideUnknown','لم تكتمل معلومات المراجعة العامة.','explore')
+     const a=item('wideUnknown','لم يتّضح بعد ما يشغل الجهة.','explore')
      clarify(a,'يفيد استيضاح ما يشغل الجهة إذا رغبت في مواصلة التقييم.');add(a)
    }
  }
@@ -665,10 +669,12 @@ function read(seq){
   else{
     scopeStage='الموضوعات التي تشغلكم'
     const ids=ask('menu')
+    scopeStage='تفاصيل الموضوع'
     processSelection(ids)
+    scopeStage='خطوة إضافية'
     if(issues.some(viable)&&ask('extend',null,issues.every(x=>['unknownState','problemSignal'].includes(x.key))?{
       t:'هل تريدون مراجعة عامة للعمل لأن الموضوع لم يتّضح بعد؟',
-      note:'إن اخترتم نعم، نضيف أسئلة قصيرة عن الأهداف ونقاط القوة ثم قائمة بموضوعات إضافية. أما أسئلة طريقة العمل الحالية والأثر فتُطرح على الجميع بعد اختيار الموضوعات.',
+      note:'إن اخترتم نعم، نضيف نحو أربعة أسئلة قصيرة عن الأهداف ونقاط القوة وقائمة بموضوعات إضافية. أما أسئلة طريقة العمل الحالية والأثر فتُطرح على الجميع بعد اختيار الموضوعات.',
       a:[['no','لا، لا نريد مراجعة عامة الآن.'],['yes','نعم، نريد مراجعة عامة.']]
     }:{})[0]==='yes')wide()
   }

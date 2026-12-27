@@ -30,7 +30,7 @@ function tag(text,on){return '<span class="tag'+(on?' on':'')+'">'+esc(text)+'</
 
 function optionHTML(q,id,label){
  const multi=q.multi,selected=state.ui.answer.includes(id);
- const solo=q.solo?.includes(id)?'<small>تُختار بمفردها</small>':'';
+ const solo=q.solo?.includes(id)?'<small>تُختار بمفردها</small>':(q.sets?.some(g=>g.includes(id))?'<small>اختيار واحد فقط من هذه المجموعة</small>':'');
  return '<button type="button" class="opt'+(multi?' multi':'')+(selected?' checked':'')+'" data-action="toggle-opt" data-id="'+esc(id)+'" aria-pressed="'+(selected?'true':'false')+'"><span>'+esc(label)+solo+'</span></button>';
 }
 
@@ -39,10 +39,16 @@ function renderMenu(q){
  for(const [id,label] of q.a){
   const cat=I[id]?.cat||'special';
   if(cat==='res')res.push([id,label]);
+  else if(['uncertain','nothing','unsureGeneral'].includes(id))continue;
   else if(cat==='misc'||!CATS[cat]||!GROUP_CATS.includes(cat))misc.push([id,label]);
   else (byCat[cat]=byCat[cat]||[]).push([id,label]);
  }
+ const quickIds=['uncertain','nothing','unsureGeneral'];
+ const quick=q.a.filter(([id])=>quickIds.includes(id));
  let out='';
+ if(quick.length){
+  out+='<section class="menu-section"><div class="section-title"><h3>خيارات سريعة</h3><span class="hint">إذا لم تحدّدوا موضوعًا بعد</span></div><div class="options two-col">'+quick.map(([id,l])=>optionHTML(q,id,l)).join('')+'</div></section>';
+ }
  if(res.length){
   const sel=res.filter(([id])=>state.ui.answer.includes(id)).length;
   out+='<section class="menu-section"><div class="section-title"><h3>'+esc(CATS.res||'نتائج العمل')+'</h3><span class="hint">اختياراتكم · '+ar(sel)+' من '+ar(res.length)+'</span></div><div class="options two-col">'+res.map(([id,l])=>optionHTML(q,id,l)).join('')+'</div></section>';
@@ -137,7 +143,7 @@ const outcomes={
 
 function renderSubject(row){
  const facts=row.facts.map(f=>'<span>'+esc(f)+'</span>').join('');
- const boundary=row.external.length?'<div class="boundary">'+(row.partial?'<b>خارج نطاق المراجعة</b> ':'')+esc(row.external.join(' '))+'</div>':'';
+ const boundary=row.external.length?'<div class="boundary">'+(row.partial?'<b>خارج نطاق التشخيص</b> ':'')+esc(row.external.join(' '))+'</div>':'';
  return '<div class="result-item"><strong>'+esc(row.label)+'</strong>'+
   (facts?'<div class="facts">'+facts+'</div>':'')+boundary+'</div>';
 }
@@ -175,8 +181,8 @@ function renderSummary(model){
   '<div class="result-section">'+main+'</div>'+
   (extras.length?'<div class="result-extras">'+extras.join('')+'</div>':'')+
   (nextSteps?'<section class="next-step"><h3>الخطوة التالية</h3>'+nextSteps+'</section>':'')+
-  '<details class="answers-review"><summary><span>مراجعة الإجابات وتعديلها</span><span class="hint">عدد الأسئلة '+ar(model.hist.length)+'</span></summary><div class="answers-body"><ol class="answers-list">'+(answers||'<li>لا توجد إجابات.</li>')+'</ol></div></details>'+
-  '<div class="summary-cta no-print"><p>يمكنكم طباعة الخلاصة قبل مغادرة الصفحة؛ لا تُحفظ الإجابات بعد إعادة تحميلها. لمتابعة ما ظهر مع فريق مُنجد، اطبعوا الخلاصة وابدؤوا من صفحة الخدمات.</p><a class="btn" href="index.html#services">العودة إلى صفحة الخدمات</a></div>'+
+  '<details class="answers-review"><summary><span>مراجعة الإجابات وتعديلها</span><span class="hint">عدد الخطوات '+ar(model.hist.length)+'</span></summary><div class="answers-body"><ol class="answers-list">'+(answers||'<li>لا توجد إجابات.</li>')+'</ol></div></details>'+
+  '<div class="summary-cta no-print"><p>هذه الخلاصة ذاتية ولا تُرسل إلينا. إن أردتم عرضها على فريق مُنجد ومتابعة ما ظهر، اطبعوها أو احفظوها قبل مغادرة الصفحة (لا تُحفظ الإجابات بعد إعادة التحميل)، ثم اطلبوا الخدمة من صفحة الخدمات.</p><a class="btn" href="index.html#services">العودة إلى صفحة الخدمات</a></div>'+
   '<div class="actions no-print"><div class="actions-main"><button type="button" class="btn-outline" data-action="back">تعديل آخر إجابة</button></div><div class="actions-secondary"><button type="button" class="btn-outline" data-action="print">طباعة الخلاصة</button><button type="button" class="btn-link" data-action="restart">إعادة البدء</button></div></div>'+
  '</article>';
 }
