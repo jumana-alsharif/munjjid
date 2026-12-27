@@ -9,10 +9,23 @@ const GROUP_CATS=D.generalAnchor.filter(c=>c!=='res');
 const AR_DIGITS='٠١٢٣٤٥٦٧٨٩';
 const ar=n=>String(n).replace(/[0-9]/g,d=>AR_DIGITS[+d]);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const state={history:[],ui:{answer:[],parked:[],text:''},openCats:new Set(),error:'',focus:true,scroll:false};
+const state={history:[],ui:{answer:[],parked:[],text:''},openCats:new Set(),error:'',focus:true,scroll:false,editing:null};
 
 function currentModel(){return Flow.read(state.history)}
 function resetUi(){state.ui={answer:[],parked:[],text:''};state.error=''}
+function restoreStep(index){
+ const step=state.history[index];
+ if(!step)return;
+ const {answer,parked,text}=step.draft||step;
+ state.history=state.history.slice(0,index);
+ state.ui={answer,parked,text};state.error='';
+ for(const id of answer)if(I[id]?.cat)state.openCats.add(I[id].cat);
+ state.focus=true;state.scroll=true;render();
+}
+function sameResponse(a,b){
+ const sameSet=(x,y)=>x.length===y.length&&x.every(v=>y.includes(v));
+ return a.id===b.id&&a.defer===b.defer&&a.text===b.text&&sameSet(a.answer,b.answer)&&sameSet(a.parked,b.parked);
+}
 function tag(text,on){return '<span class="tag'+(on?' on':'')+'">'+esc(text)+'</span>'}
 
 function optionHTML(q,id,label){
@@ -72,6 +85,8 @@ function renderQuestion(model){
  if(q.key==='effects')hints.push('للجهد والتكلفة، اختاروا الوصف الأقرب.');
  const section=q.section==='البداية'?'التشخيص المجاني':(q.section||'التشخيص المجاني');
  const opts=isGrouped?renderMenu(q):'<div class="options'+(q.a.length>4?' two-col':'')+'">'+q.a.map(([id,label])=>optionHTML(q,id,label)).join('')+'</div>';
+ const pin=q.parkable&&selected.length>0;
+ const submit='<button type="button" class="btn" data-action="submit"'+(valid?'':' disabled')+'>متابعة</button>';
  let parkBox='';
  if(q.parkable&&(selected.length>1||allParked)){
   parkBox='<div class="park-box"><div class="between"><strong>الموضوعات المختارة</strong><span class="hint">أبقوا موضوعًا واحدًا على الأقل للمتابعة</span></div><span class="hint">يظهر الموضوع المؤجّل في الخلاصة دون تقييم. يمكنكم إلغاء تأجيله هنا.</span><div class="park-chips">'+selected.map(id=>{
@@ -82,20 +97,29 @@ function renderQuestion(model){
  const prevBox=q.previous?'<div class="reuse-box"><span>إجابتكم السابقة عن «'+esc(q.previous.label)+'»: '+esc(q.previous.answer.map(v=>(q.a.find(o=>o[0]===v)||[v,v])[1]).join('، '))+'</span><span><button type="button" class="btn-outline" data-action="reuse"'+(reuseOk?'':' disabled')+'>تنطبق الإجابة نفسها هنا</button></span></div>':'';
  const textBox=showText?'<div class="extra-text"><label for="extra-text">وصف قصير إضافي (اختياري)</label><span class="hint" id="text-hint">تجنّبوا الأسماء والمعلومات الحساسة. سيظهر الوصف في الخلاصة.</span><textarea id="extra-text" aria-describedby="text-hint" maxlength="140" rows="2" placeholder="١٤٠ حرفًا كحدّ أقصى">'+esc(state.ui.text)+'</textarea></div>':'';
  const errBox=state.error?'<div class="warn">'+esc(state.error)+'</div>':'';
- const undoBox=state.ui.undo?'<div class="notice between"><span role="status">استبدل هذا الاختيار إجابة لا تجتمع معه.</span><button class="btn-outline" type="button" data-action="undo-choice">استعادة الاختيارات السابقة</button></div>':'';
+ const editHint=state.editing&&state.history.length===state.editing.index&&state.editing.original.length>state.history.length+1?
+  '<div class="notice">إذا غيّرتم هذه الإجابة، سنعيد طرح الأسئلة التالية بحسب اختياركم الجديد.</div>':'';
+ const back='<button type="button" class="btn-outline" data-action="back">رجوع خطوة</button>';
+ const secondary=state.editing?(state.history.length>state.editing.index?back:'')+'<button type="button" class="btn-link" data-action="cancel-edit">إلغاء التعديل والعودة إلى الخلاصة</button>':
+  state.history.length?back+'<button type="button" class="btn-link" data-action="restart">إعادة البدء</button>':'';
+ const undoBox=state.ui.undo?'<div class="notice between"><span role="status">أُلغي اختيار سابق لتعارضه مع الإجابة الجديدة.</span><button class="btn-outline" type="button" data-action="undo-choice">استعادة الاختيارات السابقة</button></div>':'';
  return '<article class="q-card">'+
   '<div class="q-top"><span class="eyebrow">'+esc(section)+'</span><span class="q-step">سؤال '+ar(model.hist.length+1)+'</span></div>'+
-  (q.who?'<p class="q-lead">'+esc(q.who)+'</p>':'')+
-  '<h2 class="q-title" id="q-title" tabindex="-1">'+esc(q.t)+'</h2>'+
+  (q.who?'<p class="q-lead" id="q-subject">'+esc(q.who)+'</p>':'')+
+  '<h2 class="q-title" id="q-title" tabindex="-1"'+(q.who?' aria-describedby="q-subject"':'')+'>'+esc(q.t)+'</h2>'+
+  editHint+
   safeguards.map(note=>'<div class="warn">'+esc(note)+'</div>').join('')+
   (q.note?'<div class="notice">'+esc(q.note)+'</div>':'')+
   (hints.length?'<p class="hint">'+esc(hints.join(' '))+'</p>':'')+
   prevBox+opts+undoBox+parkBox+textBox+errBox+
   (allParked?'<div class="warn" role="status">للمتابعة، ألغوا تأجيل أحد الموضوعات أو اختاروا موضوعًا آخر.</div>':'')+
+  (pin?'<div class="choice-bar">'+submit+
+    (parkBox?'<button type="button" class="btn-link" data-action="review-selection">مراجعة الاختيارات</button>':'')+
+    '<span class="hint" role="status">للمراجعة الآن '+ar(selected.length-state.ui.parked.length)+'</span></div>':'')+
   '<div class="actions">'+
-   '<div class="actions-main"><button type="button" class="btn" data-action="submit"'+(valid?'':' disabled')+'>متابعة</button>'+
+   '<div class="actions-main">'+(pin?'':submit)+
    (q.defer?'<button type="button" class="btn-outline" data-action="defer">تأجيل هذا الموضوع</button>':'')+'</div>'+
-   '<div class="actions-secondary">'+(state.history.length?'<button type="button" class="btn-outline" data-action="back">رجوع خطوة</button><button type="button" class="btn-link" data-action="restart">إعادة البدء</button>':'')+'</div>'+
+   '<div class="actions-secondary">'+secondary+'</div>'+
   '</div>'+
  '</article>';
 }
@@ -104,7 +128,7 @@ function renderQuestion(model){
 const outcomes={
  review:{title:'موضوعات تستحق المراجعة',step:'يمكن لفريق مُنجد مراجعة هذه الموضوعات معكم لتحديد مدى ملاءمة التشخيص.'},
  ask:{title:'ما يحتاج إلى توضيح',step:'قد يفيدكم لقاء استيضاح مجاني قصير مع فريق مُنجد لتحديد ما تحتاجونه ومدى ملاءمة الخدمة.'},
- out:{title:'خارج نطاق التشخيص',step:'تحتاج هذه الطلبات إلى مساعدة منفصلة عن التشخيص التنظيمي.'},
+ out:{title:'خارج نطاق التشخيص',step:'يمكنكم الاستعانة بمختصّ عند الحاجة في الجوانب الخارجة عن نطاق التشخيص.'},
  later:{title:'مؤجّل باختياركم',step:'لم نقيّم هذه الموضوعات. يمكنكم تعديل اختياراتكم للعودة إليها.'},
  none:{title:'لا تظهر حاجة الآن',step:'لا تشير هذه الواقعة وحدها إلى حاجة لتشخيص أعمق.'}
 };
@@ -118,35 +142,38 @@ function renderSubject(row){
 
 function renderSummary(model){
  const s=Flow.summary(model);
- const groups=s.group.map(g=>{
-  const {title,step}=outcomes[g.key];
-  return '<div class="result-group"><h4>'+esc(title)+'</h4>'+
-   g.subjects.map(renderSubject).join('')+
-   '<div class="next-step"><b>الخطوة التالية</b><p>'+esc(step)+'</p></div></div>';
+ const groups=Object.keys(outcomes).filter(key=>s.group.some(g=>g.key===key));
+ const topics=groups.map(key=>{
+  const group=s.group.find(g=>g.key===key);
+  return '<section class="result-group"><h3>'+esc(outcomes[key].title)+'</h3>'+
+   group.subjects.map(renderSubject).join('')+'</section>';
  }).join('');
+ const nextSteps=groups.map(key=>'<p>'+esc(outcomes[key].step)+'</p>').join('');
  const answers=model.hist.map((h,i)=>{
   let ans=!h.answer.length?'أجّلتم هذا الموضوع':h.labels.join('، ');
   let extra='';
   if(h.parked&&h.parked.length)extra+='<div class="hint">مؤجّل: '+esc(h.parked.map(id=>h.labels[h.answer.indexOf(id)]).join('، '))+'</div>';
   if(h.reused)extra+=' '+tag('أُعيد استخدام الإجابة');
   if(h.text)extra+='<div class="hint">وصف إضافي: '+esc(h.text)+'</div>';
-  return '<li>'+(h.who?'<div class="hint">'+esc(h.who)+'</div>':'')+'<strong>'+ar(i+1)+'. '+esc(h.t)+'</strong><div class="answer">'+esc(ans)+'</div>'+extra+'</li>';
+  return '<li>'+(h.who?'<div class="hint">'+esc(h.who)+'</div>':'')+'<strong>'+ar(i+1)+'. '+esc(h.t)+'</strong><div class="answer">'+esc(ans)+'</div>'+extra+
+    '<button type="button" class="btn-link" data-action="edit-answer" data-id="'+i+'" aria-label="تعديل إجابة السؤال '+ar(i+1)+'">تعديل الإجابة</button></li>';
  }).join('');
  const safety=model.safety.map(k=>D.safeguards[k]).filter(Boolean).map(w=>'<div class="warn"><strong>تنبيه حماية:</strong> '+esc(w)+'</div>').join('');
  const extras=[];
- if(s.positive&&s.positive.length)extras.push('<div class="result-extra"><h4>ما يسير جيدًا كما وصفتم</h4><div class="row">'+s.positive.map(p=>tag(p,true)).join('')+'</div></div>');
- if(s.effects&&s.effects.length)extras.push('<div class="result-extra"><h4>الأثر العام على العمل أو المستفيدين</h4><div class="row">'+s.effects.map(e=>tag(e)).join('')+'</div></div>');
- if(s.context&&s.context.length)extras.push('<div class="result-extra"><h4>ملاحظات من إجاباتكم</h4><ul>'+s.context.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul></div>');
- const main=groups||'<div class="notice">'+esc(s.intro)+'</div>';
+ if(s.positive&&s.positive.length)extras.push('<div class="result-extra"><h3>ما يسير جيدًا كما وصفتم</h3><div class="row">'+s.positive.map(p=>tag(p,true)).join('')+'</div></div>');
+ if(s.effects&&s.effects.length)extras.push('<div class="result-extra"><h3>الأثر العام على العمل أو المستفيدين</h3><div class="row">'+s.effects.map(e=>tag(e)).join('')+'</div></div>');
+ if(s.context&&s.context.length)extras.push('<div class="result-extra"><h3>ملاحظات من إجاباتكم</h3><ul>'+s.context.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul></div>');
+ const main=topics||'<div class="notice">'+esc(s.intro)+'</div>';
  return '<article class="q-card">'+
   '<div class="q-top"><span class="eyebrow">التشخيص المجاني</span><span class="q-step">الخلاصة</span></div>'+
   '<h2 class="q-title" id="q-title" tabindex="-1">خلاصة إجاباتكم</h2>'+
   '<p class="result-lead">هذه قراءة أولية لما ذكرتموه. لم تُرسل إجاباتكم إلى الفريق.</p>'+
   safety+
   (model.hiddenDescription?'<p class="hint">حجبنا الوصف المكتوب عن الخلاصة والطباعة لحماية الخصوصية.</p>':'')+
-  '<section class="result-section"><h3>أبرز ما ظهر من إجاباتكم</h3>'+main+'</section>'+
+  '<div class="result-section">'+main+'</div>'+
   (extras.length?'<div class="result-extras">'+extras.join('')+'</div>':'')+
-  '<details class="answers-review"><summary><span>مراجعة إجاباتكم</span><span class="hint">'+ar(model.hist.length)+' سؤالًا</span></summary><div class="answers-body"><ol class="answers-list">'+(answers||'<li>لا توجد إجابات.</li>')+'</ol></div></details>'+
+  (nextSteps?'<section class="next-step"><h3>الخطوة التالية</h3>'+nextSteps+'</section>':'')+
+  '<details class="answers-review"><summary><span>مراجعة الإجابات وتعديلها</span><span class="hint">عدد الأسئلة '+ar(model.hist.length)+'</span></summary><div class="answers-body"><ol class="answers-list">'+(answers||'<li>لا توجد إجابات.</li>')+'</ol></div></details>'+
   '<div class="summary-cta no-print"><p>يمكنكم طباعة الخلاصة قبل مغادرة الصفحة. لا تُحفظ الإجابات بعد إعادة تحميلها.</p><a class="btn" href="index.html#services">العودة إلى الخدمات</a></div>'+
   '<div class="actions no-print"><div class="actions-main"><button type="button" class="btn-outline" data-action="back">تعديل آخر إجابة</button></div><div class="actions-secondary"><button type="button" class="btn-outline" data-action="print">طباعة الخلاصة</button><button type="button" class="btn-link" data-action="restart">إعادة البدء</button></div></div>'+
  '</article>';
@@ -190,6 +217,11 @@ function submitCurrent(mode){
    if(Flow.allowsText(q.key,state.ui.answer,model.safety))extra.text=state.ui.text;
    hist=Flow.submit(state.history,state.ui.answer.slice(),extra);
   }
+  if(state.editing){
+   const {original,index}=state.editing;
+   if(hist.length===index+1&&sameResponse(hist[index],original[index]))hist=original;
+   if(hist===original||Flow.read(hist).done)state.editing=null;
+  }
   state.history=hist;resetUi();state.focus=true;state.scroll=true;render();
  }catch(err){
   state.error=err.message||'تعذّر الانتقال.';
@@ -224,6 +256,11 @@ document.addEventListener('click',e=>{
   state.ui=state.ui.undo;
   state.focus=true;state.scroll=true;render();return;
  }
+ if(action==='review-selection'){
+  const selected=document.querySelector('.park-box');
+  selected?.querySelector('button')?.focus({preventScroll:true});
+  selected?.scrollIntoView({block:'start'});return;
+ }
  if(action==='toggle-park'){
   state.ui.undo=null;
   const id=t.dataset.id;if(!state.ui.answer.includes(id))return;
@@ -235,17 +272,19 @@ document.addEventListener('click',e=>{
  if(action==='submit'){submitCurrent('submit');return}
  if(action==='defer'){submitCurrent('defer');return}
  if(action==='reuse'){submitCurrent('reuse');return}
- if(action==='back'){
-  if(state.history.length){
-   const step=state.history.pop();
-   const {answer,parked,text}=step.draft||step;
-   state.ui={answer,parked,text};state.error='';
-   for(const id of answer)if(I[id]?.cat)state.openCats.add(I[id].cat);
-   state.focus=true;state.scroll=true;render();
-  }
+ if(action==='edit-answer'){
+  const index=Number(t.dataset.id);
+  if(!state.history[index]||!currentModel().done)return;
+  state.editing={original:state.history,index};
+  restoreStep(index);return;
+ }
+ if(action==='cancel-edit'&&state.editing){
+  state.history=state.editing.original;state.editing=null;
+  resetUi();state.focus=true;state.scroll=true;render();
   return;
  }
- if(action==='restart'){state.history=[];resetUi();state.openCats=new Set();state.focus=true;state.scroll=true;render();return}
+ if(action==='back'){restoreStep(state.history.length-1);return}
+ if(action==='restart'){state.history=[];state.editing=null;resetUi();state.openCats=new Set();state.focus=true;state.scroll=true;render();return}
  if(action==='print'){window.print();return}
 });
 

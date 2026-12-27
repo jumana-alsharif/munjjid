@@ -330,3 +330,44 @@ test('عند عدم تحقيق الأهداف لا تعرض المراجعة ط�
   for(const v of ['general','1','1','2','nothing','6'])clear.answer(v)
   assert.ok(clear.html.includes('لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق'))
 })
+
+test('يمكن تعديل إجابة من الخلاصة أو إلغاء التعديل، ولا تبقى نتيجة المسار السابق', () => {
+  const p=page()
+  for(const v of ['focus','approval','study','2','no','6','none','1','4'])p.answer(v)
+  const original=p.html
+  assert.ok(original.includes('لا تظهر حاجة الآن'))
+  p.click('edit-answer','3')
+  assert.ok(p.html.includes('data-id="2" aria-pressed="true"'))
+  p.choose('4');p.click('cancel-edit')
+  assert.equal(p.html,original)
+  p.click('edit-answer','3');p.answer()
+  assert.equal(p.html,original)
+  p.click('edit-answer','3');p.answer('4')
+  assert.ok(p.html.includes(data.qs.extend.t))
+  for(const v of ['no','6','none','6'])p.answer(v)
+  assert.ok(p.html.includes('خلاصة إجاباتكم'))
+  assert.ok(!p.html.includes('كان صاحب القرار غائبًا'))
+  assert.ok(!p.html.includes('أُحيل في الوقت المناسب'))
+})
+
+test('تظهر الملاحظات ثم الأثر العام ثم خطوة واحدة حتى عند تعدّد الموضوعات', () => {
+  const p=page()
+  for(const step of ['focus',['delivery','ownership'],'study','5','no','6','quality'])p.answer(...[step].flat())
+  const summary=p.html.split('class="answers-review"')[0]
+  const impact=summary.indexOf('تراجعت جودة العمل')
+  assert.ok(impact>summary.indexOf('من يملك صلاحية اتخاذ القرار'))
+  assert.ok(summary.indexOf('الخطوة التالية')>impact)
+  assert.equal(summary.split('الخطوة التالية').length-1,1)
+})
+
+test('متابعة من القائمة مباشرة أو مراجعة ما تم اختياره وتأجيله دون تكرار زر المتابعة', () => {
+  const p=page()
+  p.answer('focus')
+  p.choose('miss');p.choose('decline');p.choose('measure')
+  p.click('toggle-park','measure')
+  assert.ok(p.html.includes('data-action="review-selection"'))
+  assert.ok(p.html.includes('للمراجعة الآن ٢'))
+  assert.equal(p.html.split('data-action="submit"').length-1,1)
+  p.answer()
+  assert.ok(!p.html.includes('data-action="review-selection"'))
+})
