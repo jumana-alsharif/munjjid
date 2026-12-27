@@ -272,10 +272,10 @@ test('السؤال العام عن الأثر لا يطلب تكرار تأخر 
   const issue=visit(...focus('lateTask','decisions'),study,...finish)
   assert.equal(issue.next.key,'effects')
   assert.match(issue.next.a.find(([v])=>v==='delay')[1],/عمل آخر/)
-  assert.match(issue.next.note,/دون ربط/)
+  assert.match(issue.next.note,/ربط كل أثر بموضوع/)
   const costOnly=visit(...focus('decisions'),study,...finish,['effects','cost'])
   assert.equal(costOnly.model.done,true)
-  assert.deepEqual(costOnly.summary.effects,['زادت التكلفة فقط.'])
+  assert.deepEqual(costOnly.summary.effects,['زادت التكلفة.'])
   assert.ok(visit(...focus('decisions'),study,...finish).next.a.some(([v])=>v==='delay'))
 })
 
@@ -400,4 +400,53 @@ test('يمكن تعديل إجابة موضوع مؤجّل من الخلاصة �
   assert.ok(p.html.includes(data.qs.risk.t))
   p.click('cancel-edit')
   assert.equal(p.html,original)
+})
+
+test('الخيارات التي تعني «أمرًا آخر» تفتح وصفًا قصيرًا يظهر في الخلاصة', () => {
+  const p=page()
+  p.answer('focus');p.answer('approval');p.answer('study');p.choose('5')
+  assert.ok(p.html.includes('id="extra-text"'))
+  assert.ok(p.html.includes('وضّحوا باختصار ما تقصدونه (اختياري)'))
+  p.type('ننتظر توقيع المدير')
+  p.click('submit')
+  for(const v of ['no','6','none'])p.answer(v)
+  assert.ok(p.html.includes('خلاصة إجاباتكم'))
+  assert.ok(p.html.includes('ننتظر توقيع المدير'))
+  const {summary}=visit(...focus('approval'),study,['approval/waitQ','5',{text:'ننتظر توقيع المدير'}],...finish,noEffects)
+  assert.ok(summary.listed.find(x=>x.key==='approval').facts.includes('ننتظر توقيع المدير'))
+})
+
+test('ازدحام صاحب القرار لا يفتح سؤال غياب البديل المخوّل', () => {
+  const {next,model,summary}=visit(...focus('approval'),study,['approval/waitQ','7'],...finish,noEffects)
+  assert.equal(model.done,true)
+  assert.ok(!model.hist.some(h=>h.key==='approver'||h.key==='refer'))
+  assert.equal(summary.listed.find(x=>x.key==='approval').state,'review')
+  assert.ok(summary.listed.find(x=>x.key==='approval').facts.includes('تتجمّع الموافقات عند شخص واحد مزدحم.'))
+  const plain=visit(...focus('approval'),study,['approval/waitQ','2'],...finish,noEffects)
+  assert.equal(plain.next.key,'approver')
+})
+
+test('سؤال توسيع المراجعة يتغيّر إذا لم يتحدد موضوع بعد', () => {
+  const vague=visit(['start','focus'],['menu','uncertain'],['unclear','unknown'],['intent','study'])
+  assert.equal(vague.next.key,'extend')
+  assert.match(vague.next.t,/مراجعة عامة للعمل/)
+  assert.equal(vague.next.a.find(([k])=>k==='no')[1],'لا، يكفي ما ذكرناه حتى الآن.')
+  const {summary}=visit(['start','focus'],['menu','uncertain'],['unclear','unknown'],['intent','study'],['extend','no'],['growth','7'])
+  assert.equal(summary.listed.find(x=>x.key==='unknownState').label,'لم يتّضح بعد موضع الصعوبة.')
+  const normal=visit(...focus('miss'),['intent','study'],['miss/resultFocus','1'])
+  assert.match(normal.next.t,/إضافة مراجعة عامة/)
+  assert.equal(normal.next.a.find(([k])=>k==='no')[1],'لا، هذه هي الموضوعات التي نريد مراجعتها فقط.')
+})
+
+test('إجابة «لا نستطيع تحديد الصعوبة» في التهيئة تبقى بحاجة إلى توضيح', () => {
+  const {model,summary}=visit(...focus('onboard'),study,['onboard/startQ','7'],['extend','no'],['growth','6'],['effects','none'])
+  assert.equal(model.done,true)
+  assert.equal(summary.listed.find(x=>x.key==='onboard').state,'ask')
+})
+
+test('نقاط القوة تفصل بين العناصر ولا تجعل المسؤوليات قوة تلقائيًا', () => {
+  const {summary}=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength',['2','10']],['generalMenu','nothing'],['growth','6'])
+  assert.deepEqual(summary.positive,['تعاون الفريق.','وضوح المسؤوليات.'])
+  const only=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength','2'],['generalMenu','nothing'],['growth','6'])
+  assert.deepEqual(only.summary.positive,['تعاون الفريق.'])
 })

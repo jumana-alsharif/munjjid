@@ -82,7 +82,8 @@ function renderQuestion(model){
  const firstNotice=last?.menu||last?.key==='infoQ'||last?.key==='set_trust';
  const safeguards=firstNotice?model.safety.map(k=>D.safeguards[k]).filter(note=>note&&note!==q.note):[];
  if(q.multi&&q.key!=='skillsQ')hints.push('اختاروا كل ما ينطبق.');
- if(q.key==='effects')hints.push('للجهد والتكلفة، اختاروا الوصف الأقرب.');
+ if(q.hint)hints.push(q.hint);
+ if(q.key==='effects')hints.push('إذا زاد الجهد أو التكلفة فاختاروا الوصف الأقرب (لا تجمعوا بينهما).');
  const section=q.section==='البداية'?'التشخيص المجاني':(q.section||'التشخيص المجاني');
  const opts=isGrouped?renderMenu(q):'<div class="options'+(q.a.length>4?' two-col':'')+'">'+q.a.map(([id,label])=>optionHTML(q,id,label)).join('')+'</div>';
  const pin=q.parkable&&selected.length>0;
@@ -95,7 +96,8 @@ function renderQuestion(model){
   }).join('')+'</div></div>';
  }
  const prevBox=q.previous?'<div class="reuse-box"><span>إجابتكم السابقة عن «'+esc(q.previous.label)+'»: '+esc(q.previous.answer.map(v=>(q.a.find(o=>o[0]===v)||[v,v])[1]).join('، '))+'</span><span><button type="button" class="btn-outline" data-action="reuse"'+(reuseOk?'':' disabled')+'>تنطبق الإجابة نفسها هنا</button></span></div>':'';
- const textBox=showText?'<div class="extra-text"><label for="extra-text">وصف قصير إضافي (اختياري)</label><span class="hint" id="text-hint">تجنّبوا الأسماء والمعلومات الحساسة. سيظهر الوصف في الخلاصة.</span><textarea id="extra-text" aria-describedby="text-hint" maxlength="140" rows="2" placeholder="١٤٠ حرفًا كحدّ أقصى">'+esc(state.ui.text)+'</textarea></div>':'';
+ const textLabel=q.key==='effects'?'صفوا الأثر الآخر (اختياري)':q.key==='otherKind'?'صفوا ما تلاحظونه باختصار (اختياري)':'وضّحوا باختصار ما تقصدونه (اختياري)';
+ const textBox=showText?'<div class="extra-text"><label for="extra-text">'+textLabel+'</label><span class="hint" id="text-hint">تجنّبوا الأسماء والمعلومات الحساسة. سيظهر الوصف في الخلاصة.</span><textarea id="extra-text" aria-describedby="text-hint" maxlength="140" rows="2" placeholder="١٤٠ حرفًا كحدّ أقصى">'+esc(state.ui.text)+'</textarea></div>':'';
  const errBox=state.error?'<div class="warn" id="form-error" role="alert" tabindex="-1">'+esc(state.error)+'</div>':'';
  const editHint=state.editing&&state.history.length===state.editing.index&&state.editing.original.length>state.history.length+1?
   '<div class="notice">إذا غيّرتم هذه الإجابة، سنعيد طرح الأسئلة التالية بحسب اختياركم الجديد.</div>':'';
@@ -129,7 +131,7 @@ const outcomes={
  review:{title:'موضوعات تستحق المراجعة',step:'يمكن لفريق مُنجد مراجعة هذه الموضوعات معكم لتحديد مدى ملاءمة التشخيص.'},
  ask:{title:'ما يحتاج إلى توضيح',step:'قد يفيدكم لقاء استيضاح مجاني قصير مع فريق مُنجد لتحديد ما تحتاجونه ومدى ملاءمة الخدمة.'},
  out:{title:'خارج نطاق التشخيص',step:'يمكنكم الاستعانة بمختصّ عند الحاجة في الجوانب الخارجة عن نطاق التشخيص.'},
- later:{title:'مؤجّل باختياركم',step:'لم نقيّم هذه الموضوعات. يمكنكم تعديل اختياراتكم للعودة إليها.'},
+ later:{title:'مؤجّل باختياركم',step:'لم نقيّم هذه الموضوعات. يمكنكم تعديل اختياراتكم من «مراجعة الإجابات وتعديلها» أدناه للعودة إليها.'},
  none:{title:'لا تظهر حاجة الآن',step:'لا تشير هذه الواقعة وحدها إلى حاجة لتشخيص أعمق.'}
 };
 
@@ -167,14 +169,14 @@ function renderSummary(model){
  return '<article class="q-card">'+
   '<div class="q-top"><span class="eyebrow">التشخيص المجاني</span><span class="q-step">الخلاصة</span></div>'+
   '<h2 class="q-title" id="q-title" tabindex="-1">خلاصة إجاباتكم</h2>'+
-  '<p class="result-lead">هذه قراءة أولية لما ذكرتموه. لم تُرسل إجاباتكم إلى الفريق.</p>'+
+  '<p class="result-lead">هذه قراءة أولية لما ذكرتموه، وليست تشخيصًا نهائيًا. لم تُرسل إجاباتكم إلى الفريق.</p>'+
   safety+
   (model.hiddenDescription?'<p class="hint">حجبنا الوصف المكتوب عن الخلاصة والطباعة لحماية الخصوصية.</p>':'')+
   '<div class="result-section">'+main+'</div>'+
   (extras.length?'<div class="result-extras">'+extras.join('')+'</div>':'')+
   (nextSteps?'<section class="next-step"><h3>الخطوة التالية</h3>'+nextSteps+'</section>':'')+
   '<details class="answers-review"><summary><span>مراجعة الإجابات وتعديلها</span><span class="hint">عدد الأسئلة '+ar(model.hist.length)+'</span></summary><div class="answers-body"><ol class="answers-list">'+(answers||'<li>لا توجد إجابات.</li>')+'</ol></div></details>'+
-  '<div class="summary-cta no-print"><p>يمكنكم طباعة الخلاصة قبل مغادرة الصفحة. لا تُحفظ الإجابات بعد إعادة تحميلها.</p><a class="btn" href="index.html#services">العودة إلى الخدمات</a></div>'+
+  '<div class="summary-cta no-print"><p>يمكنكم طباعة الخلاصة قبل مغادرة الصفحة؛ لا تُحفظ الإجابات بعد إعادة تحميلها. لمتابعة ما ظهر مع فريق مُنجد، احتفظوا بهذه الخلاصة وابدؤوا من صفحة الخدمات.</p><a class="btn" href="index.html#services">العودة إلى الخدمات</a></div>'+
   '<div class="actions no-print"><div class="actions-main"><button type="button" class="btn-outline" data-action="back">تعديل آخر إجابة</button></div><div class="actions-secondary"><button type="button" class="btn-outline" data-action="print">طباعة الخلاصة</button><button type="button" class="btn-link" data-action="restart">إعادة البدء</button></div></div>'+
  '</article>';
 }

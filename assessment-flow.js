@@ -81,8 +81,18 @@ const Flow=(()=>{
 const Q=D.qs,I=D.inventory, uniq=a=>[...new Set(a)], intersects=(a,...keys)=>keys.some(k=>a.includes(k)),menuItems=Q.menu.a.map(o=>o[0])
 const specialist='التنفيذ أو الخدمة المتخصّصة وحدها خارج نطاق التشخيص.'
 const topicFor=(key,value)=>key==='unclear'?(D.wideNames[value]||value):value
+const otherOptions={
+ strength:['6'],risk:['5'],waitQ:['5'],direction:['4'],board:['6'],resultFocus:['5'],set_time:['timeOther'],
+ set_trust:['trustOther'],set_safe:['safeOther'],set_change:['changeOther'],timeReason:['other'],fairArea:['other'],
+ rollout:['other'],gapQ:['5'],rewardQ:['4'],hiringQ:['7'],startQ:['6'],keepQ:['6'],volQ:['8'],reachQ:['4'],
+ complaintQ:['4'],trustQ:['4'],payStep:['4'],buyQ:['7'],resourcesQ:['4'],infoQ:['8'],systemQ:['7'],
+ reportQ:['6'],continuityQ:['7']
+}
 function allowsText(key,answer,safety){
- return !safety.length&&((key==='effects'&&answer.includes('other'))||(key==='otherKind'&&!answer.includes('4')))
+ if(safety.length)return false
+ if(key==='effects')return answer.includes('other')
+ if(key==='otherKind')return !answer.includes('4')
+ return (otherOptions[key]||[]).some(v=>answer.includes(v))
 }
 function valid(q,a){
  if(!Array.isArray(a)||!a.length||a.length!==uniq(a).length||(!q.multi&&a.length>1))return false
@@ -125,10 +135,10 @@ function read(seq){
   if(parked.length<answer.length)parked.forEach(k=>postponed.add(topicFor(key,k)))
   const extraText=(incoming.text||'').trim().slice(0,140)
   const details={id,key,t:q.t,parked,issue:x?.key||'',nav:q.menu?uniq(q.a.map(([k])=>I[k]?.cat).filter(k=>k&&!['res','misc'].includes(k))).length:0,section:scopeStage,who:q.who,answer,labels,shown,choices:q.a.length,menu:!!q.menu,deferred:!answer.length,reused:!!(q.previous&&incoming.reuse&&answer.join()===q.previous.answer.join())}
-  if(extraText&&allowsText(key,answer,result.safety)){details.text=extraText;if(x)x.wording=extraText}
+  if(extraText&&allowsText(key,answer,result.safety)){details.text=extraText;if(x&&!x.wording)x.wording=extraText}
   hist.push(details)
   if(!answer.length)throw skip
-  if(x)x.answers.push({key,labels,answer,reused:details.reused})
+  if(x){const entry={key,labels,answer,reused:details.reused};if(details.text)entry.text=details.text;x.answers.push(entry)}
   return answer
  }
  const add=x=>{if(!issues.some(y=>y.key===x.key))issues.push(x);return x}
@@ -160,6 +170,7 @@ function read(seq){
   const ans=ask('waitQ',x)[0]
   if(ans==='1'){take(x,26);x.rolesKnown=true;x.notes.push('يكفي غموض صاحب الصلاحية إذا أمكن الفحص والتسعير.')}
   if(ans==='2'){x.authorityAbsence=true;maybe(x,40);x.state='verify'}
+  if(ans==='7'){take(x,36);x.notes.push('ازدحام صاحب القرار لا يثبت غيابه؛ نراجع مسار الموافقة.')}
   if(ans==='3'||ans==='4'){take(x,36);if(ans==='4')x.delay=true}
   if(ans==='5'||ans==='6')clarify(x,'نستوضح آخر خطوة مؤكّدة في الطلب.')
  }
@@ -330,7 +341,8 @@ function read(seq){
     break
    case 'onboard':
     a=q('startQ');if(intersects(a,'1','2','3','4','5'))t(42);if(a.includes('2'))x.delay=true
-    if(a.includes('3'))v(31);break
+    if(a.includes('3'))v(31);
+    if(a.includes('7')||a.includes('6')&&!intersects(a,'1','2','3','4','5'))askMore('نستوضح ما يلاحظونه في تهيئة الموظّفين الجدد.');break
    case 'keep':
     a=topicDetails('keepQ',{'5':'retentionRisk'})
     if(intersects(a,'1','2','3'))t(38)
@@ -558,7 +570,8 @@ function read(seq){
    freeScope=!!(sole&&!sole.series&&((sole.askScope||sole.boundary)&&(!need||more)||!need&&sole.q==='otherKind'))
    if(!freeScope&&!selfDescribes&&!need&&active.length){
      const a=Q.intent.a.map(option=>sole&&option[0]==='mixed'?['mixed','نريد فهم المشكلة والمساعدة في تنفيذ الحلّ.']:option)
-     need=ask('intent',null,{a})[0]
+     const stage=scopeStage;scopeStage='نوع المساعدة'
+     try{need=ask('intent',null,{a})[0]}finally{scopeStage=stage}
      if(sole&&need==='mixed')combinedTopic=active[0]
    }
    let remaining=active.length
@@ -597,7 +610,7 @@ function read(seq){
    const proof=ask('goalCheck',null,goals==='5'?D.noGoals:{})[0]
    result.goals=hist.filter(h=>['goals','goalCheck'].includes(h.key)).map(h=>({title:h.key==='goals'?'أهداف الفترة':goals==='5'?'متابعة التقدّم':'التحقّق من الأهداف',label:h.labels[0]}))
    const good=ask('strength')
-   if(!intersects(good,'7','8'))result.positive=hist.at(-1).labels
+   if(!intersects(good,'7','8')){const last=hist.at(-1);result.positive=last.labels.map((label,i)=>last.answer[i]==='6'&&last.text?last.text:label)}
    const except=menuItems.filter(id=>has(id)||id==='uncertain'&&hist.some(h=>h.key==='unclear'))
    const buckets=ask('generalMenu',null,{a:Q.generalMenu.a.filter(([id])=>!except.includes(id)).map(a=>a[0]==='nothing'&&result.selected.length?['nothing','لم نجد موضوعًا إضافيًا نريد مراجعته.']:a),t:result.selected.length?'هل هناك موضوع آخر تودّون فهمه أو تحسينه؟':Q.generalMenu.t})
    if(!intersects(buckets,'nothing','unsureGeneral')){
@@ -650,11 +663,14 @@ function read(seq){
     scopeStage='الموضوعات التي تشغلكم'
     const ids=ask('menu')
     processSelection(ids)
-    if(issues.some(viable)&&ask('extend')[0]==='yes')wide()
+    if(issues.some(viable)&&ask('extend',null,issues.every(x=>['unknownState','problemSignal'].includes(x.key))?{
+      t:'هل تريدون مراجعة عامة للعمل لأن الموضوع لم يتّضح بعد؟',
+      a:[['no','لا، يكفي ما ذكرناه حتى الآن.'],['yes','نعم، نريد مراجعة عامة.']]
+    }:{})[0]==='yes')wide()
   }
   const can=()=>issues.filter(viable)
   if(can().length||result.general&&!issues.length){
-    scopeStage='ظروف العمل'
+    scopeStage='طريقة العمل الحالية'
     const redundant=can().some(x=>x.growthKnown)
     const growth=ask('growth',null,redundant?{a:Q.growth.a.filter(o=>o[0]!=='4')}:{} )
      result.context=hist.at(-1).labels
@@ -668,7 +684,7 @@ function read(seq){
      const currentIssues=can().filter(x=>x.mode==='now')
      const delayed=currentIssues.some(x=>x.delay)
      const effectChoices=Q.effects.a.map(o=>delayed&&o[0]==='delay'?['delay','تأخّر إنجاز عمل آخر أو تقديم خدمة أخرى.']:o)
-     const note=currentIssues.length>1?'اختاروا الآثار عمومًا، دون ربط كل أثر بمشكلة محدّدة.':''
+     const note=currentIssues.length>1?'اختاروا ما لاحظتموه، دون الحاجة إلى ربط كل أثر بموضوع بعينه.':''
      const eff=ask('effects',null,{a:effectChoices,note})
      result.effects=hist.at(-1).labels.map((label,i)=>eff[i]==='other'&&hist.at(-1).text?hist.at(-1).text:label)
      for(const x of currentIssues.filter(x=>x.condition==='priority')){
@@ -711,7 +727,7 @@ function read(seq){
  if(result.safety.length&&hist.some(h=>h.text)){
     result.hiddenDescription=true
     for(const step of hist)delete step.text
-    for(const issue of issues)delete issue.wording
+    for(const issue of issues){delete issue.wording;for(const a of issue.answers||[])delete a.text}
  }
  for(const x of issues){
     if(['none','out','later','ask'].includes(x.state)){x.main=[];x.verify=[]}
@@ -756,6 +772,7 @@ function describe(x){
  if(x.wording)facts.push(x.wording)
  for(const h of x.answers){
    if(skip.includes(h.key))continue
+   if(h.text&&h.text!==x.wording)facts.push(h.text)
    const def=Q[h.key]
    const label=b=>h.labels[b]
    const isDetail=['roles','roleDetail','volQ','skillsQ','resultFocus','metricFocus','startQ','hiringQ','keepQ','set_time','set_trust','set_safe','set_change','systemQ','trustQ','infoQ','continuityQ','handoffQ','reportQ','complaintQ','timeReason','reachQ','direction','fairArea','gapQ','resourcesQ','demandQ','monthly','rollout','risk'].includes(h.key)
@@ -792,7 +809,7 @@ function summary(m,team={}){
  }
  const group=Object.values(status)
  const notes=(m.goals||[]).map(y=>y.title+' · '+y.label)
- if(m.context.length&&!m.context.includes(Q.growth.a[5][1]))notes.push(...m.context.map(v=>v===Q.growth.a[6][1]?'لم تتّضح ظروف النموّ وطريقة العمل.':v))
+ if(m.context.length&&!m.context.includes(Q.growth.a[5][1]))notes.push(...m.context.map(v=>v===Q.growth.a[6][1]?'لم تتّضح طريقة العمل الحالية.':v))
  const intro=group.length?'':m.goalObservation||m.openContext?
    'لم تختاروا موضوعًا لمراجعته. تظهر ملاحظاتكم أدناه، ويمكنكم تعديل اختياراتكم إذا أردتم التوسّع في أحدها.':
    'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'
