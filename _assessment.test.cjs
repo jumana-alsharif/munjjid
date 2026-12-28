@@ -499,3 +499,50 @@ test('تبدأ حماية الملاحظات الحساسة قبل السؤال 
   assert.ok(model.safety.includes('sensitive'))
   assert.equal(flow.allowsText(next.key,['other'],model.safety),false)
 })
+
+test('يكفي وصف الخطر مرة واحدة عند الجمع بين المخاطر واستمرار العمل بأي ترتيب', () => {
+  for(const [first,second,firstQuestion,secondQuestion,a,b] of [
+    ['continuity','risk','continuityQ','risk','3','1'],
+    ['continuity','risk','continuityQ','risk','6','2'],
+    ['risk','continuity','risk','continuityQ','1','3'],
+    ['risk','continuity','risk','continuityQ','2','6']
+  ]){
+    const steps=[...focus(first,second),study,[first+'/'+firstQuestion,a]]
+    const {next}=visit(...steps)
+    assert.ok(!next.a.some(([id])=>id===b),first+' → '+second)
+    assert.match(next.note,/سبق/)
+    assert.ok(flow.valid(next,['covered']))
+    assert.ok(!flow.valid(next,['covered','4']))
+    const {summary,model}=visit(...steps,[second+'/'+secondQuestion,'covered'],...finish)
+    assert.ok(model.done)
+    assert.deepEqual(summary.listed.map(r=>r.key),[first])
+    const another=visit(...steps,[second+'/'+secondQuestion,'4'],...finish)
+    assert.deepEqual(another.summary.listed.map(r=>r.key),[first,second])
+  }
+})
+
+test('الاختيار المباشر يغني عن وصف المسألة نفسها تحت عنوان آخر دون إلغاء موضوع مستقل', () => {
+  for(const [key,other,question,id] of [
+    ['risk','capacity','risk','3'],['continuity','handoff','continuityQ','2'],
+    ['info','track','infoQ','6'],['keep','retentionRisk','keepQ','5']
+  ]){
+    const steps=[...focus(key,other),study]
+    const {next}=visit(...steps)
+    assert.ok(!next.a.some(([v])=>v===id))
+    assert.ok(flow.valid(next,['covered']))
+    const {next:after,summary}=visit(...steps,[key+'/'+question,'covered'])
+    assert.ok(!summary.listed.some(x=>x.key===key))
+    assert.ok(!after?.defer,other)
+    const only=visit(['start','focus'],['menu',[key,other],{parked:[other]}],study)
+    assert.ok(!flow.valid(only.next,['covered']))
+  }
+})
+
+test('يظل وصف الخطر متاحًا إذا أُجّل الموضوع المشابه أو لم يذكر فيه ذلك الخطر', () => {
+  const parked=visit(['start','focus'],['menu',['continuity','risk'],{parked:['continuity']}],study)
+  const other=visit(...focus('continuity','risk'),study,['continuity/continuityQ','5'])
+  for(const {next} of [parked,other]){
+    assert.ok(flow.valid(next,['1','2']))
+    assert.ok(!flow.valid(next,['covered']))
+  }
+})

@@ -125,7 +125,7 @@ function read(seq){
   const q={...proto,...config,id,key,section:scopeStage,who:x?.tx||'',defer:!!x&&isMany&&!config.lock,issue:x?.key||''}
   q.parkable=!!q.menu||key==='unclear'
   if(q.menu&&config.filter)q.a=proto.a.filter(([k])=>!config.filter.includes(k))
-  const prior=hist.find(h=>h.key===key&&h.answer?.length&&h.who&&q.who&&h.who!==q.who&&!h.deferred&&valid(q,h.answer))
+  const prior=hist.find(h=>h.key===key&&h.answer?.length&&h.who&&q.who&&h.who!==q.who&&!h.deferred&&!postponed.has(h.issue)&&!h.answer.includes('covered')&&valid(q,h.answer))
   if(prior&&key!=='scope')q.previous={label:prior.who,answer:prior.answer}
   const incoming=seq[pos]
   if(!incoming||incoming.id!==id||(!(q.defer&&incoming.defer)&&!valid(q,incoming.answer))){
@@ -182,14 +182,31 @@ function read(seq){
  }
  function detail(x,k){
   const q=key=>ask(key,x)
+  // A direct topic or an earlier answer can already cover part of a broad question.
+  // Let visitors confirm that overlap without having to invent another difficulty.
+  function distinct(key,direct,earlier={}){
+    const known=Object.entries(direct).filter(([,topic])=>has(topic))
+    for(const [value,[question,option]] of Object.entries(earlier)){
+      const previous=hist.find(h=>h.key===question&&h.answer.includes(option)&&!postponed.has(h.issue))
+      if(previous)known.push([value,previous.issue])
+    }
+    if(!known.length)return q(key)
+    const def=Q[key],a=def.a.filter(([id])=>!known.some(([v])=>v===id))
+    const notes=known.map(([v,topic])=>{
+      const label=def.a.find(([id])=>id===v)[1].replace(/\.$/,'')
+      return postponed.has(topic)?'«'+label+'» موضوع مؤجّل باختياركم.':'سبق أن اخترتم «'+label+'».'
+    })
+    const solo=[...def.solo]
+    if(known.some(([,topic])=>!postponed.has(topic))){
+      a.unshift(['covered','هذا كل ما قصدناه. لا نريد إضافة شيء هنا.'])
+      solo.push('covered')
+    }
+    const all=ask(key,x,{a,solo,note:notes.join(' ')})
+    if(all.includes('covered')){x.omit=true;return []}
+    return all
+  }
   function topicDetails(key,related){
-    const covered=Object.entries(related).filter(([,id])=>has(id))
-    const choices=Q[key].a.filter(([value])=>!covered.some(([v])=>v===value))
-    const note=covered.map(([,id])=>{
-      const title=D.heads[I[id].q]
-      return '«'+title+'» '+(postponed.has(id)?'موضوع مؤجّل باختياركم.':'ضمن اختياراتكم كموضوع مستقلّ.')
-    }).join(' ')
-    const all=ask(key,x,{a:choices,note})
+    const all=distinct(key,related)
     // Keep all selections in history, but give each independent subject its own outcome.
     x.related=Object.entries(related).filter(([v])=>all.includes(v)).map(([,id])=>id)
     const own=all.filter(v=>!related[v])
@@ -229,7 +246,7 @@ function read(seq){
     n('غموض المتابعة لا يثبت ضياع الملف أو التأخّر.')
   }
   function future(){
-    const a=q('risk')
+    const a=k==='risk'?distinct('risk',{'3':'capacity'},{'1':['continuityQ','3'],'2':['continuityQ','6']}):q('risk')
     if(a.includes('1'))t(40)
     if(a.includes('2')){t(44);v(36)}
     if(a.includes('3')){t(41);v(34)}
@@ -488,7 +505,7 @@ function read(seq){
     if(a==='4')askMore('نسأل عن الخطوة التي لم تكتمل. لا نفترض اعتماد التغيير.')
     break
    case 'continuity':
-    a=q('continuityQ')
+    a=distinct('continuityQ',{'2':'handoff'},{'3':['risk','1'],'6':['risk','2']})
     if(a.includes('1')){x.mode='now';absenceQ()}
     if(a.includes('2')){x.mode='now';t(36);v(22)}
     if(!intersects(a,'1','2')&&intersects(a,'3','4','5','6'))noteRisk()
