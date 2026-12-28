@@ -795,3 +795,52 @@ test('يمكن إزالة اختيار واحد من قائمة المراجعة
   p.click('back');p.click('back')
   assert.ok(p.html.includes('data-id="vol" aria-pressed="false"'))
 })
+
+test('يجد صاحب المنشأة الربح والتكلفة دون افتراض انخفاض المبيعات أو نقص الموارد', () => {
+  for(const [query,topic] of [['ربح','miss'],['الربح المستهدف','miss'],['تراجع الأرباح','decline'],['تكلفة','cost'],['تكاليف المواد','cost'],['ارتفعت تكلفة الطلب','cost']]){
+    assert.ok(flow.findTopics(data.qs.menu,query).some(m=>m.id===topic),query)
+  }
+  const {summary,model}=visit(...focus('miss','cost'),study,['miss/resultFocus','margin'],['cost/costQ','material'],...finish,noEffects)
+  assert.ok(model.done)
+  assert.deepEqual(summary.listed.map(r=>r.key),['miss','cost'])
+  assert.match(summary.listed[0].check,/المبيعات|الطلبات/)
+  assert.match(summary.listed[1].check,/المواد/)
+  assert.doesNotMatch(JSON.stringify(summary),/قلّت الطلبات|لا نستفيد منها|تراجع الطلب/)
+  assert.ok(!model.hist.some(h=>h.key==='roles'))
+})
+
+test('ارتفاع التكلفة وحده لا يفتح المسؤوليات ولا يُطلب مرتين، والجهد الزائد يفتحها مرة', () => {
+  const start=[...focus('cost'),['cost/scope','study']]
+  const cost=[...start,['cost/costQ','rate'],...finish]
+  const q=visit(...cost).next
+  assert.equal(q.key,'effects')
+  assert.ok(!flow.valid(q,['cost'])&&!flow.valid(q,['both']))
+  assert.ok(flow.valid(q,['effort']))
+  assert.ok(visit(...cost,noEffects).model.done)
+  assert.equal(visit(...cost,['effects','effort']).next.key,'roles')
+  const effort=[...start,['cost/costQ',['effort','material']],...finish]
+  assert.ok(!flow.valid(visit(...effort).next,['effort']))
+  assert.equal(visit(...effort,noEffects).next.key,'roles')
+  const external=visit(...focus('cost'),['cost/scope','external'])
+  assert.ok(external.model.done)
+  assert.equal(external.summary.listed[0].state,'out')
+  assert.match(external.summary.listed[0].external.join(' '),/مالي|محاسبي/)
+})
+
+test('يتمايز التأخّر في تجهيز الجهاز عن تأخّر الصلاحيات ويُراعى تغيّر المهارات بعد التعيين', () => {
+  const onboard=visit(...focus('onboard'),study)
+  assert.ok(flow.valid(onboard.next,['hardware','2']))
+  const paths=[['hardware'],['2'],['hardware','2']]
+  for(const select of paths){
+    const path=visit(...focus('onboard'),study,['onboard/startQ',select],...finish,noEffects)
+    assert.equal(path.next.key,'roles')
+    const row=path.summary.listed[0]
+    assert.equal(row.facts.join(' ').includes('الأجهزة'),select.includes('hardware'))
+    assert.equal(row.facts.join(' ').includes('صلاحيات'),select.includes('2'))
+    assert.match(row.check,/طلب|وقت|متى/)
+  }
+  const skill=visit(...focus('skills'),study,['skills/skillsQ','3'],...finish,noEffects)
+  assert.match(skill.summary.listed[0].check,/تغيّر/)
+  assert.deepEqual(skill.model.issues[0].main,[])
+  assert.ok(!skill.model.issues[0].verify.includes(39))
+})

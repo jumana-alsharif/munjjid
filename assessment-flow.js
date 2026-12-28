@@ -106,7 +106,7 @@ const otherOptions={
  strength:['6'],risk:['5'],waitQ:['5'],direction:['4'],board:['6'],resultFocus:['5'],set_time:['timeOther'],
  set_trust:['trustOther'],set_safe:['safeOther'],set_change:['changeOther'],timeReason:['other'],fairArea:['other'],
  rollout:['other'],gapQ:['5'],rewardQ:['4'],hiringQ:['7'],startQ:['6'],keepQ:['6'],volQ:['8'],reachQ:['4'],
- complaintQ:['4'],trustQ:['4'],payStep:['6','4'],buyQ:['7'],resourcesQ:['4'],infoQ:['8'],systemQ:['7'],
+ complaintQ:['4'],trustQ:['4'],payStep:['6','4'],buyQ:['7'],costQ:['other'],resourcesQ:['4'],infoQ:['8'],systemQ:['7'],
  reportQ:['6'],continuityQ:['7']
 }
 function detailGuard(key,answer){
@@ -288,7 +288,11 @@ function read(seq){
     if(intersects(a,'1','4'))t(43)
     if(a.includes('2'))t(36)
     if(a.includes('3'))t(44)
-    if(!x.main.length)askMore('نحتاج لمعرفة النتيجة التي تريد الجهة فهمها.')
+    if(a.includes('margin')){
+      v(36)
+      n('نتحقّق من تغيّر خطوات العمل وحجم الطلبات دون احتساب الربح أو افتراض ارتفاع التكلفة.')
+    }
+    if(!x.main.length&&!x.verify.length)askMore('نحتاج لمعرفة النتيجة التي تريد الجهة فهمها.')
   }
   function captureScope(){
     if(freeScope||need==='mixed'||base.askScope||need==='unsure'&&base.boundary)return sc()
@@ -388,9 +392,9 @@ function read(seq){
     if(!x.main.length&&!x.verify.length)askMore('نحدّد المرحلة التي يتعثّر فيها التوظيف.')
     break
    case 'onboard':
-    a=q('startQ');if(intersects(a,'1','2','3','4','5'))t(42);if(a.includes('2'))x.delay=true
+    a=q('startQ');if(intersects(a,'1','2','3','4','5','hardware'))t(42);if(intersects(a,'2','hardware'))x.delay=true
     if(a.includes('3'))v(31);
-    if(a.includes('7')||a.includes('6')&&!intersects(a,'1','2','3','4','5'))askMore('نستوضح ما يلاحظونه في تهيئة الموظّفين الجدد.');break
+    if(!x.main.length)askMore('نستوضح ما يلاحظونه في تهيئة الموظّفين الجدد.');break
    case 'keep':
     a=topicDetails('keepQ',{'5':'retentionRisk'})
     if(intersects(a,'1','2','3'))t(38)
@@ -483,6 +487,13 @@ function read(seq){
     else if(a==='7')v(36)
     else if(a==='5')askMore('لم يتّضح ما حدث عند الحاجة إلى المورد.')
     else {if(!auditScope())return;v(36)}
+    break
+   case 'cost':
+    a=q('costQ')
+    x.extraEffort=a.includes('effort')
+    if(intersects(a,'material','redo','effort'))t(36)
+    else if(intersects(a,'rate','volume')){v(36);n('نراجع ما تغيّر في العمل قبل نسبة الزيادة إلى خلل داخلي. تحليل الربحية للمختص المالي.')}
+    else askMore('نحدّد موضع الزيادة دون طلب أرقام أو مستندات مالية.')
     break
    case 'resources':
     a=q('resourcesQ')
@@ -741,9 +752,12 @@ function read(seq){
      scopeStage='الأثر العام'
      const currentIssues=can().filter(x=>x.mode==='now')
      const delayed=currentIssues.some(x=>x.delay)
-     const effectChoices=Q.effects.a.map(o=>delayed&&o[0]==='delay'?['delay','تأخّر إنجاز عمل آخر أو تقديم خدمة أخرى.']:o)
+     const cost=currentIssues.find(x=>x.key==='cost')
+     const effectChoices=Q.effects.a
+       .filter(([id])=>!cost||!['cost','both'].includes(id)&&!(cost.extraEffort&&id==='effort'))
+       .map(o=>delayed&&o[0]==='delay'?['delay','تأخّر إنجاز عمل آخر أو تقديم خدمة أخرى.']:o)
      const note=currentIssues.length>1?'اختاروا ما لاحظتموه دون ربط كل أثر بموضوع بعينه. لا تحتاجون إلى تكرار ما ذكرتموه.':'إذا كان ما ذكرتموه هو كل ما حدث، اختاروا «لم نلاحظ أثرًا إضافيًا».'
-     const eff=ask('effects',null,{a:effectChoices,note})
+     const eff=ask('effects',null,{a:effectChoices,note,...(cost?{sets:[]}:{})})
      for(const x of currentIssues.filter(x=>x.condition==='priority')){
        if(eff.includes('none'))stop(x,'none','حُسم ترتيب الأولويات ولم يظهر أثر إضافي.')
        else if(eff.includes('unknown')||currentIssues.length>1){
@@ -759,7 +773,7 @@ function read(seq){
      scopeStage='توزيع المسؤوليات'
      const missing=can().some(x=>x.mode==='now'&&!x.rolesKnown)
      const hasRoles=can().some(x=>x.key==='ownership'&&x.answers.some(h=>h.key==='roleDetail'))
-     const trigger=!hasRoles&&(can().some(x=>!x.rolesKnown&&x.delay)||missing&&intersects(eff,'delay','effort','both'))
+     const trigger=!hasRoles&&(can().some(x=>!x.rolesKnown&&(x.delay||x.extraEffort))||missing&&intersects(eff,'delay','effort','both'))
      if(hasRoles&&missing&&(delayed||intersects(eff,'delay','effort','both')))alerts.push('وُصفت المسؤوليات مباشرة. نتحقّق من الموقف المقصود دون افتراض أنه يفسّر التأخّر أو الجهد.')
      if(trigger){
        const a=ask('roles')
@@ -846,6 +860,14 @@ function checkFor(x){
  }
  if(topic==='reach'&&answered('reachQ','1')&&!answered('reachQ','2','3'))return 'كيف تعرفون أن خبر الخدمة وصل إلى الفئة التي تريدون خدمتها؟'
  if(topic==='pay'&&answered('payStep','1'))return 'متى اكتمل طلب السداد، ومتى وصل إلى صاحب الموافقة مقارنة بموعد الاستحقاق؟'
+ if(answered('resultFocus','margin'))return 'عند مقارنة فترتين، كيف تغيّر عدد الطلبات وما الخطوات التي تغيّرت مع زيادة المبيعات أو تراجعها؟'
+ if(topic==='cost'){
+   if(answered('costQ','material'))return 'عند تجهيز طلبين متشابهين، في أيّ خطوة تختلف كمية المواد المستخدمة؟'
+   if(answered('costQ','rate'))return 'هل تغيّرت طريقة الشراء أو الكمية المستخدمة في كل طلب، أم تغيّرت الأسعار فقط؟'
+   if(answered('costQ','volume'))return 'هل ارتفعت تكلفة الطلب الواحد أيضًا أم زاد الإجمالي مع عدد الطلبات؟'
+ }
+ if(topic==='onboard'&&answered('startQ','2','hardware'))return 'متى طُلب تجهيز ما يحتاجه الموظّف، ومتى أصبح متاحًا مقارنة بموعد أول مهمة؟'
+ if(topic==='skills'&&answered('skillsQ','3'))return 'ما الذي تغيّر في العمل بعد التعيين، ومتى أصبحت المهارة الجديدة مطلوبة؟'
  if(topic==='fund'&&answered('fundQ','5'))return 'أيّ الأنشطة تحتاج إلى قرار مبكر إذا تأخّر تجديد التمويل؟'
  if(topic==='approval'){
    if(answered('waitQ','1'))return 'أين يمكن لصاحب الطلب معرفة مَن يملك صلاحية اعتماده؟'
