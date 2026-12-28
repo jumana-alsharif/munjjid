@@ -30,14 +30,15 @@ function restoreStep(index){
 }
 function sameResponse(a,b){
  const sameSet=(x=[],y=[])=>x.length===y.length&&x.every(v=>y.includes(v));
- return a.id===b.id&&a.defer===b.defer&&a.text===b.text&&!!a.expand===!!b.expand&&
+ return a.id===b.id&&a.defer===b.defer&&a.text===b.text&&!!a.expand===!!b.expand&&!!a.study===!!b.study&&
   sameSet(a.answer,b.answer)&&sameSet(a.parked,b.parked)&&sameSet(a.skipped,b.skipped);
 }
 function tag(text,on){return '<span class="tag'+(on?' on':'')+'">'+esc(text)+'</span>'}
 
 function optionHTML(q,id,label){
  const multi=q.multi,selected=state.ui.answer.includes(id);
- const solo=q.solo?.includes(id)&&!q.menu&&q.key!=='strength'?'<small>تُختار بمفردها</small>':'';
+ const solo=q.key==='start'&&id==='focus'?'<small>يشمل أيضًا خطرًا محدّدًا تخشون حدوثه.</small>':
+  q.solo?.includes(id)&&!q.menu&&q.key!=='strength'?'<small>تُختار بمفردها</small>':'';
  return '<button type="button" class="opt'+(multi?' multi':'')+(selected?' checked':'')+'" data-action="toggle-opt" data-id="'+esc(id)+'" aria-pressed="'+(selected?'true':'false')+'"><span>'+esc(label)+solo+'</span></button>';
 }
 
@@ -48,12 +49,13 @@ function renderStrengths(q){
    return '<div class="strength-row'+(off?' skipped':'')+'">'+optionHTML(q,id,label)+
     '<button type="button" class="skip-strength" data-action="skip-strength" data-id="'+id+'" aria-pressed="'+off+'" aria-label="'+(off?'إعادة تقييم ':'تجاوز ')+esc(label)+'">'+(off?'إعادة':'تجاوز')+'</button></div>';
  }).join('');
- const all=strengthIds.every(id=>answer.includes(id));
- const others=q.a.filter(([id])=>!strengthIds.includes(id)).map(([id,label])=>optionHTML(q,id,label)).join('');
+ const all=strengthIds.every(id=>answer.includes(id)||skipped.includes(id));
+ const others=q.a.filter(([id])=>!strengthIds.includes(id)).map(([id,label])=>optionHTML(q,id,
+   id==='none'&&skipped.length?D.remainingStrengths:label)).join('');
  const assessed=Flow.strengthProfile(answer,skipped);
  const status=answer.length?['يسير جيدًا '+ar(assessed.good.length),'للتحسين '+ar(assessed.improve.length),'متجاوز '+ar(assessed.unknown.length)].join(' · '):'';
  return '<div class="strength-tools"><span class="hint" role="status">'+status+'</span>'+
-  '<button class="btn-link" type="button" data-action="all-strengths">'+(all?'إلغاء تحديد الكل':'تحديد الكل')+'</button></div>'+
+  '<button class="btn-link" type="button" data-action="all-strengths">'+(all?'إلغاء التحديد':skipped.length?'تحديد الباقي':'تحديد الكل')+'</button></div>'+
   '<div class="strength-list">'+rows+'</div><div class="options strength-other">'+others+'</div>';
 }
 
@@ -141,10 +143,17 @@ function renderQuestion(model){
  const section=q.section==='البداية'?'التشخيص المجاني':(q.section||'التشخيص المجاني');
  const opts=menu?renderMenu(q):strength?renderStrengths(q):'<div class="options'+(q.a.length>4?' two-col':'')+'">'+q.a.map(([id,label])=>optionHTML(q,id,label)).join('')+'</div>';
  const pin=q.parkable&&(selected.length>0||state.ui.axes.length>0);
+ const showReview=selected.length>1||allParked||selected.length===1&&menu&&!menu.active;
  const caption=menu?.caption||(q.key==='growth'&&model.general&&!model.issues.length&&!state.ui.answer.some(i=>['3','4'].includes(i))?'عرض النتيجة':'متابعة');
- const submit='<button type="button" class="btn" data-action="submit"'+(valid?'':' disabled')+'>'+caption+'</button>';
+ // Only offer the shortcut when choosing it answers the very next question.
+ const study=pin&&valid&&!menu?.canAdvance&&Flow.read(Flow.submit(state.history,selected,{
+   parked:state.ui.parked,expand:state.ui.expand,text:state.ui.text
+ })).next?.key==='intent';
+ const submit=study?'<button type="button" class="btn" data-action="continue-study">متابعة لفهم المشكلة</button>'+
+   '<button type="button" class="btn-link" data-action="submit">تنفيذ أو مساعدة أخرى</button>':
+   '<button type="button" class="btn" data-action="submit"'+(valid?'':' disabled')+'>'+caption+'</button>';
  let parkBox='';
- if(pin&&selected.length){
+ if(pin&&showReview){
   const canPark=selected.length>1||allParked;
   parkBox='<div class="park-box" id="picked-topics"'+(state.review?'':' hidden')+'><strong>اختياراتكم</strong>'+
   (canPark?'<p class="hint">يمكنكم تأجيل موضوع ليظهر في الخلاصة دون تقييم، أو إزالته تمامًا. أبقوا موضوعًا واحدًا على الأقل للمتابعة.</p>':'')+
@@ -182,9 +191,9 @@ function renderQuestion(model){
   prevBox+opts+undoBox+parkBox+textBox+
   (blockedText?'<p class="hint" role="status">لحماية الخصوصية، نكتفي بالاختيارات ونحجب الأوصاف المكتوبة عن الخلاصة والطباعة.</p>':'')+errBox+
   (allParked&&!menu?.canAdvance?'<div class="warn" role="status">للمتابعة، ألغوا تأجيل أحد الموضوعات أو اختاروا موضوعًا آخر.</div>':'')+
-  (pin?'<div class="choice-bar">'+(menu?.skip?'<button type="button" class="btn-outline" data-action="skip-axis">تجاوز هذا المحور</button>':submit)+
+  (pin?'<div class="choice-bar'+(study?' has-study':'')+'">'+(menu?.skip?'<button type="button" class="btn-outline" data-action="skip-axis">تجاوز هذا المحور</button>':submit)+
     (parkBox?'<button type="button" class="btn-link" aria-controls="picked-topics" aria-expanded="'+state.review+'" data-action="review-selection">'+(state.review?'إغلاق الاختيارات':'مراجعة الاختيارات')+'</button>':'')+
-    '<span class="hint" role="status">'+(selected.length?'للمراجعة الآن '+ar(selected.length-state.ui.parked.length):'عدد المحاور '+ar(state.ui.axes.length))+'</span></div>':'')+
+    '<span class="hint'+(study&&!showReview?' visually-hidden':'')+'" role="status">'+(selected.length?'للمراجعة الآن '+ar(selected.length-state.ui.parked.length):'عدد المحاور '+ar(state.ui.axes.length))+'</span></div>':'')+
   '<div class="actions">'+
    '<div class="actions-main">'+(pin?'':submit)+
    (q.defer?'<button type="button" class="btn-outline" data-action="defer">تأجيل هذا الموضوع</button>':'')+'</div>'+
@@ -245,7 +254,7 @@ function renderBoard(board,model){
  const {statuses}=Results;
  const active=Object.keys(statuses).filter(id=>board.counts[id]);
  const countLabels={issue:'مشكلة',risk:'خطر',improve:'تحسين',good:'قوة',unknown:'دون تقييم'};
- const counts=active.map(id=>'<div class="stat signal-'+id+'"><b>'+ar(board.counts[id])+'</b><span>'+countLabels[id]+'</span></div>').join('');
+ const counts=active.map(id=>'<div class="stat signal-'+id+'" role="listitem"><b>'+ar(board.counts[id])+'</b><span>'+countLabels[id]+'</span></div>').join('');
  const tiles=board.cards.map(card=>{
    const other=card.flags.slice(1);
    const secondary=other.length?'<span class="additional-signals" aria-label="'+esc(other.map(id=>statuses[id].title).join('، '))+'">+'+ar(other.length)+'</span>':'';
@@ -263,8 +272,8 @@ function renderBoard(board,model){
  }).join('');
  const key=Object.keys(statuses).map(id=>'<div>'+badge(id)+'<span>'+esc(statuses[id].definition)+'</span></div>').join('');
  return '<section class="diagnosis-board" aria-label="مؤشّرات المحاور">'+
-  (board.cards.length>1?'<div class="stats" aria-label="عدد المحاور حسب الإشارة الأبرز">'+counts+'</div>':'')+
-  '<div class="board-caption"><span>اضغطوا على المحور للتفاصيل.</span>'+
+  (board.cards.length>1?'<div class="stats" role="list" aria-label="عدد المحاور حسب الإشارة الأبرز">'+counts+'</div>':'')+
+  '<div class="board-caption"><span>اختاروا محورًا لعرض التفاصيل.</span>'+
   '<button type="button" class="btn-link" data-action="legend" aria-expanded="'+!!state.legend+'" aria-controls="legend">ماذا تعني الألوان؟</button></div>'+
   '<div class="legend" id="legend"'+(state.legend?'':' hidden')+'>'+key+'<p>يُحسب كل محور مرة واحدة بحسب أبرز إشارة، وتظهر بقيّة الإشارات في تفاصيله. الألوان تصف إجاباتكم ولا تحدّد السبب أو شدّة المشكلة.</p></div>'+
   '<div class="board-grid" data-count="'+board.cards.length+'">'+tiles+'</div>'+panels+'</section>';
@@ -280,6 +289,7 @@ function renderSummary(model){
   let extra='';
   if(h.parked?.length)extra+='<div class="hint">مؤجّل · '+esc(h.parked.map(id=>h.labels[h.answer.indexOf(id)]).join('، '))+'</div>';
   if(h.skipped?.length)extra+='<div class="hint">تجاوزتم · '+esc(h.skipped.map(id=>D.strengthAreas.find(a=>a[0]===id)[2]).join('، '))+'</div>';
+  if(h.study)extra+='<div class="hint">اخترتم المتابعة لفهم المشكلة.</div>';
   if(h.reused)extra+=' '+tag('أُعيد استخدام الإجابة');
   if(h.text)extra+='<div class="hint">وصف إضافي · '+esc(h.text)+'</div>';
   return '<li>'+(h.who?'<div class="hint">'+esc(h.who)+'</div>':'')+'<strong>'+ar(i+1)+'. '+esc(h.t)+'</strong><div class="answer">'+esc(ans)+'</div>'+extra+
@@ -325,7 +335,7 @@ function beginEdit(index,kind='answer'){
  state.editing={index,kind,original,before:currentModel()};
 }
 function comparable(step){
- return [step.id,step.answer,step.parked,step.defer];
+ return [step.id,step.answer,step.parked,step.defer,!!step.study];
 }
 function replayUnchanged(hist){
  const edit=state.editing;
@@ -335,7 +345,8 @@ function replayUnchanged(hist){
  let model=Flow.read(hist);
  const previous=before.hist;
  const selected=key=>list=>list.find(h=>h.key===key)?.answer.join();
- const sameIntent=selected('intent')(previous)===selected('intent')(model.hist);
+ const intent=list=>list.some(x=>x.study)?'study':selected('intent')(list);
+ const sameIntent=intent(previous)===intent(model.hist);
  const sameEntry=selected('start')(previous)===selected('start')(model.hist);
  if(!sameEntry)return hist;
  while(model.next){
@@ -412,7 +423,7 @@ function submitCurrent(mode){
    if(!q.previous||!Flow.valid(q,q.previous.answer))throw Error('لا يمكن استخدام الإجابة السابقة هنا.');
    hist=Flow.submit(state.history,q.previous.answer.slice(),{reuse:true});
   }else{
-   const extra={skipped:state.ui.skipped,expand:state.ui.expand};
+   const extra={skipped:state.ui.skipped,expand:state.ui.expand,study:mode==='study'};
    if(q.parkable){
     const parked=state.ui.parked.filter(id=>state.ui.answer.includes(id));
     if(parked.length>=state.ui.answer.length)throw Error('أبقوا موضوعًا واحدًا على الأقل غير مؤجّل.');
@@ -483,9 +494,11 @@ document.addEventListener('click',e=>{
  }
  if(action==='skip-axis'){skipAxis();return}
  if(action==='all-strengths'){
-  const reset=strengthIds.every(id=>state.ui.answer.includes(id));
-  state.ui.answer=(reset?[]:strengthIds.slice()).concat(state.ui.answer.filter(id=>id==='6'));
-  state.ui.skipped=[];state.ui.undo=null;
+  const available=strengthIds.filter(id=>!state.ui.skipped.includes(id));
+  const reset=available.every(id=>state.ui.answer.includes(id));
+  state.ui.answer=(reset?[]:available).concat(state.ui.answer.filter(id=>id==='6'));
+  if(!available.length)state.ui.skipped=[];
+  state.ui.undo=null;
   render();focusAction(action);return;
  }
  if(action==='skip-strength'){
@@ -505,7 +518,10 @@ document.addEventListener('click',e=>{
   const updated=Flow.toggle(q,answer,id);
   const solo=q.solo?.includes(id)&&updated.includes(id);
   state.ui.undo=q.multi&&(answer.some(v=>v!==id&&!updated.includes(v))||solo&&(state.ui.axes.length||state.ui.skipped.length))?retainUndo():null;
-  if(solo){state.ui.axes=[];state.ui.page=-1;state.ui.skipped=[]}
+  if(solo){
+    state.ui.axes=[];state.ui.page=-1;
+    if(q.key!=='strength'||id!=='none')state.ui.skipped=[];
+  }
   if(q.key==='strength')state.ui.skipped=state.ui.skipped.filter(v=>!updated.includes(v));
   state.ui.answer=updated;
   if(q.parkable)state.ui.parked=state.ui.parked.filter(x=>state.ui.answer.includes(x));
@@ -532,6 +548,7 @@ document.addEventListener('click',e=>{
   requestAnimationFrame(()=>{const b=[...document.querySelectorAll('[data-action="toggle-park"]')].find(x=>x.dataset.id===id);if(b)b.focus({preventScroll:true})});
   return;
  }
+ if(action==='continue-study'){submitCurrent('study');return}
  if(action==='submit'){
   if(state.ui.page+1<state.ui.axes.length){moveAxis(state.ui.page+1);return}
   submitCurrent('submit');return;

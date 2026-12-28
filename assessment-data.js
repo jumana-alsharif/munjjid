@@ -109,7 +109,7 @@ const strengthAreas=[
   ["3","future","استمرار العمل عند غياب أحد."]
 ]
 const qs = {
-  "start": {"key":"start","t":"ما الذي ترغبون في مراجعته اليوم؟","multi":false,"solo":[],"note":"يكفي أن تصفوا ما لاحظتموه، حتى لو لم تعرفوا السبب. يمكنكم الإجابة عن عمل فريقكم أو المنظمة كلها.","a":[
+  "start": {"key":"start","t":"ما الذي ترغبون في مراجعته اليوم؟","multi":false,"solo":[],"note":"أجيبوا عن فريقكم أو منظمتكم. يكفي وصف ما لاحظتموه حتى لو لم تعرفوا السبب.","a":[
     ["focus","نواجه مشكلة في العمل ونريد فهمها"],
     ["general","نريد معرفة ما يسير جيدًا في منظمتنا، وما قد يتعثّر، وما يمكن تحسينه."]
   ]},
@@ -623,6 +623,7 @@ const qs = {
 
 globalThis.ASSESSMENT_DATA = {
   strengthAreas,
+  remainingStrengths:"الجوانب المتبقية تحتاج إلى اهتمام.",
   // Words visitors use before they know which section contains their situation.
   topicTerms: {
     miss:'هدف مستهدف ربح أرباح مبيعات خسارة مالية النتيجة المتوقعة',

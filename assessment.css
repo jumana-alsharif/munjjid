@@ -141,6 +141,12 @@ button,textarea,input{font:inherit;color:inherit}
 .actions-main:empty{display:none}
 html:has(.choice-bar){scroll-padding-bottom:100px}
 @media(max-width:480px){.choice-bar{padding:6px 8px;gap:4px}.choice-bar .btn{padding-inline:14px}.choice-bar .hint{font-size:12px}.choice-bar .btn-link{padding:4px;font-size:13.5px}}
+@media(max-width:480px){
+ .has-study .btn,.has-study .btn-link{font-size:13px;padding-inline:5px}
+ .has-study .btn{padding-inline:12px}
+ .has-study .btn-link{min-height:40px}
+ html:has(.has-study){scroll-padding-bottom:132px}
+}
 @media(max-height:400px){.choice-bar{position:static}}
 
 /* summary */

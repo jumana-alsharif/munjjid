@@ -176,9 +176,11 @@ function read(seq){
   if(extraText&&allowsText(key,answer,result.safety)&&!(key==='unclear'&&parked.includes('other'))){details.text=extraText;if(x&&!x.wording)x.wording=extraText}
   if(key==='strength'){
     details.skipped=incoming.skipped||[]
+    if(details.skipped.length&&answer.includes('none'))details.labels=[D.remainingStrengths]
     result.strengths=strengthProfile(answer,details.skipped)
   }
   if(key==='strength'||key==='menu')details.expand=!!incoming.expand
+  if(q.parkable&&incoming.study)details.study=true
   hist.push(details)
   if(!answer.length)throw skip
   if(x){const entry={key,labels,answer,reused:details.reused};if(details.text)entry.text=details.text;x.answers.push(entry)}
@@ -648,10 +650,13 @@ function read(seq){
    const selfDescribes=sole&&['safe','change'].includes(sole.series)
    freeScope=!!(sole&&!sole.series&&((sole.askScope||sole.boundary)&&(!need||more)||!need&&sole.q==='otherKind'))
    if(!freeScope&&!selfDescribes&&!need&&active.length){
-     const a=Q.intent.a.map(option=>sole&&option[0]==='mixed'?['mixed','نريد فهم المشكلة والمساعدة في تنفيذ الحلّ.']:option)
-     const stage=scopeStage;scopeStage='نوع المساعدة'
-     try{need=ask('intent',null,{a})[0]}finally{scopeStage=stage}
-     if(sole&&need==='mixed')combinedTopic=active[0]
+     if(hist.at(-1).study)need='study'
+     else{
+       const a=Q.intent.a.map(option=>sole&&option[0]==='mixed'?['mixed','نريد فهم المشكلة والمساعدة في تنفيذ الحلّ.']:option)
+       const stage=scopeStage;scopeStage='نوع المساعدة'
+       try{need=ask('intent',null,{a})[0]}finally{scopeStage=stage}
+       if(sole&&need==='mixed')combinedTopic=active[0]
+     }
    }
    let remaining=active.length
    for(let index=0;index<ids.length;index++){
@@ -848,6 +853,10 @@ function submit(seq,answer,extra={}){
  if(parked.length&&(parked.length>=answer.length||parked.some(k=>!answer.includes(k)||!I[topicFor(q.key,k)])))throw Error('اختاروا موضوعًا واحدًا على الأقل لمراجعته الآن.')
  const step={id:q.id,parked,text:'',answer:answer.slice(),defer:!!extra.defer,reuse:!!extra.reuse,shown:seen}
  if(q.key==='strength'||q.key==='menu')step.expand=!!extra.expand
+ if(extra.study){
+   if(!q.parkable||read(seq.concat(step)).next?.key!=='intent')throw Error('لا يمكن تجاوز توضيح المطلوب هنا.')
+   step.study=true
+ }
  if(q.key==='strength'){
    const ids=D.strengthAreas.map(([id])=>id)
    step.skipped=uniq(extra.skipped||[])
