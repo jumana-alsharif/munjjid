@@ -9,16 +9,16 @@ const GROUP_CATS=D.generalAnchor.filter(c=>c!=='res');
 const AR_DIGITS='٠١٢٣٤٥٦٧٨٩';
 const ar=n=>String(n).replace(/[0-9]/g,d=>AR_DIGITS[+d]);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const state={history:[],ui:{answer:[],parked:[],text:''},openCats:new Set(),error:'',focus:true,scroll:false,editing:null};
+const state={history:[],ui:{answer:[],parked:[],text:''},query:'',openCats:new Set(),error:'',focus:true,scroll:false,editing:null};
 
 function currentModel(){return Flow.read(state.history)}
-function resetUi(){state.ui={answer:[],parked:[],text:''};state.error=''}
+function resetUi(){state.ui={answer:[],parked:[],text:''};state.query='';state.error=''}
 function restoreStep(index){
  const step=state.history[index];
  if(!step)return;
  const {answer,parked,text}=step.draft||step;
  state.history=state.history.slice(0,index);
- state.ui={answer,parked,text};state.error='';
+ state.ui={answer,parked,text};state.query='';state.error='';
  for(const id of answer)if(I[id]?.cat)state.openCats.add(I[id].cat);
  state.focus=true;state.scroll=true;render();
 }
@@ -35,6 +35,20 @@ function optionHTML(q,id,label){
 }
 
 function renderMenu(q){
+ return '<div class="topic-search"><label for="topic-search">البحث في الموضوعات <span class="hint">(اختياري)</span></label>'+
+  '<input id="topic-search" type="search" maxlength="70" autocomplete="off" spellcheck="false" aria-controls="topic-results" placeholder="مثلاً الموافقات أو التطوّع" value="'+esc(state.query)+'">'+
+  '<span class="hint">اكتبوا كلمة دون أسماء أو تفاصيل خاصة. تبقى اختياراتكم عند تغيير البحث.</span></div>'+
+  '<div id="topic-results">'+menuResults(q)+'<!-- end-topic-results --></div>';
+}
+function menuResults(q){
+ if(state.query.trim()){
+  const hits=Flow.findTopics(q,state.query);
+  const matches=hits.length?hits.map(({id,label})=>optionHTML(q,id,label)).join(''):
+    q.a.filter(([id])=>['uncertain','extra'].includes(id)).map(([id,label])=>optionHTML(q,id,label)).join('');
+  return '<div class="between"><p class="hint" role="status">'+(hits.length?'الموضوعات المطابقة · '+ar(hits.length):'لم نجد موضوعًا بهذه الكلمات. جرّبوا كلمة أقصر أو اعرضوا كل الموضوعات.')+'</p>'+
+    '<button type="button" class="btn-link" data-action="clear-search">عرض كل الموضوعات</button></div>'+
+    '<div class="options two-col">'+matches+'</div>';
+ }
  const res=[],misc=[],byCat={};
  for(const [id,label] of q.a){
   const cat=I[id]?.cat||'special';
@@ -96,10 +110,16 @@ function renderQuestion(model){
  const pin=q.parkable&&selected.length>0;
  const submit='<button type="button" class="btn" data-action="submit"'+(valid?'':' disabled')+'>متابعة</button>';
  let parkBox='';
- if(q.parkable&&(selected.length>1||allParked)){
-  parkBox='<div class="park-box"><div class="between"><strong>الموضوعات المختارة</strong><span class="hint">أبقوا موضوعًا واحدًا على الأقل للمتابعة</span></div><span class="hint">يظهر الموضوع المؤجّل في الخلاصة دون تقييم. يمكنكم إلغاء تأجيله هنا.</span><div class="park-chips">'+selected.map(id=>{
+ if(pin){
+  const canPark=selected.length>1||allParked;
+  parkBox='<div class="park-box"><strong>اختياراتكم</strong>'+
+  (canPark?'<p class="hint">يمكنكم تأجيل موضوع ليظهر في الخلاصة دون تقييم، أو إزالته تمامًا. أبقوا موضوعًا واحدًا على الأقل للمتابعة.</p>':'')+
+  '<div class="park-chips">'+selected.map(id=>{
    const on=state.ui.parked.includes(id);
-   return '<button type="button" class="park-chip'+(on?' parked':'')+'" data-action="toggle-park" data-id="'+esc(id)+'" aria-pressed="'+(on?'true':'false')+'">'+(on?'إلغاء تأجيل «':'تأجيل «')+esc(q.a.find(([key])=>key===id)[1])+'»</button>';
+   const label=esc(q.a.find(([key])=>key===id)[1]);
+   const park=canPark?'<button type="button" class="park-chip'+(on?' parked':'')+'" data-action="toggle-park" data-id="'+esc(id)+'" aria-label="'+(on?'إلغاء تأجيل ':'تأجيل ')+label+'" aria-pressed="'+on+'">'+(on?'إلغاء التأجيل':'تأجيل')+'</button>':'';
+   return '<div class="selected-topic"><span>'+label+'</span>'+park+
+    '<button type="button" class="btn-link" data-action="remove-topic" data-id="'+esc(id)+'" aria-label="إزالة '+label+'">إزالة</button></div>';
   }).join('')+'</div></div>';
  }
  const prevBox=q.previous?'<div class="reuse-box"><span>إجابتكم السابقة عن «'+esc(q.previous.label)+'»: '+esc(q.previous.answer.map(v=>(q.a.find(o=>o[0]===v)||[v,v])[1]).join('، '))+'</span><span><button type="button" class="btn-outline" data-action="reuse"'+(reuseOk?'':' disabled')+'>تنطبق الإجابة نفسها هنا</button></span></div>':'';
@@ -244,6 +264,23 @@ document.addEventListener('click',e=>{
  const t=e.target.closest('[data-action]');
  if(!t)return;
  const action=t.dataset.action;
+ if(action==='clear-search'){
+  state.query='';render();
+  document.getElementById('topic-search')?.focus();
+  return;
+ }
+ if(action==='remove-topic'){
+  const id=t.dataset.id;
+  if(!state.ui.answer.includes(id))return;
+  state.ui.answer=state.ui.answer.filter(v=>v!==id);
+  state.ui.parked=state.ui.parked.filter(v=>v!==id);
+  state.ui.undo=null;state.error='';render();
+  requestAnimationFrame(()=>{
+    const el=document.querySelector('.selected-topic button')||document.getElementById('topic-search')||document.getElementById('q-title');
+    el?.focus();
+  });
+  return;
+ }
  if(action==='toggle-cat'){
   e.preventDefault();const cat=t.dataset.cat;
   if(state.openCats.has(cat))state.openCats.delete(cat);else state.openCats.add(cat);
@@ -300,6 +337,13 @@ document.addEventListener('click',e=>{
 });
 
 document.addEventListener('input',e=>{
+ if(e.target?.id==='topic-search'){
+  const q=currentModel().next;
+  if(!q?.menu)return;
+  state.query=e.target.value.slice(0,70);
+  // Keep the original input in place so mobile keyboards and composition survive filtering.
+  document.getElementById('topic-results').innerHTML=menuResults(q);
+ }
  if(e.target&&e.target.id==='extra-text')state.ui.text=e.target.value;
 });
 

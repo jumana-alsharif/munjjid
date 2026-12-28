@@ -81,6 +81,27 @@ const Flow=(()=>{
 const Q=D.qs,I=D.inventory, uniq=a=>[...new Set(a)], intersects=(a,...keys)=>keys.some(k=>a.includes(k)),menuItems=Q.menu.a.map(o=>o[0])
 const specialist='التنفيذ أو الخدمة المتخصّصة وحدها خارج نطاق التشخيص.'
 const topicFor=(key,value)=>key==='unclear'?(D.wideNames[value]||value):value
+const normalizeSearch=text=>text.normalize('NFKC').toLowerCase()
+ .replace(/[\u0640\u064b-\u065f\u0670]/g,'').replace(/[أإآٱ]/g,'ا').replace(/[ىئ]/g,'ي').replace(/ة/g,'ه')
+ .replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+const searchIndex=new Map(Q.menu.a.map(([id,label])=>{
+ const follow=Q[I[id].q]?.a.map(([,text])=>text).join(' ')||''
+ return [id,[label,D.topicTerms[id]||'',follow].map(normalizeSearch)]
+}))
+function findTopics(q,query){
+ const here=normalizeSearch(query)
+ if(!q.menu||!here)return []
+ const words=here.split(' ').map(term=>term.length>4?term.replace(/^(?:و?ال)/,''):term)
+ const meaningful=words.filter(t=>t.length>1&&!['ما','في','مع','من','لا','عن','علي','عند','ولا'].includes(t))
+ const terms=meaningful.length?meaningful:words
+ return q.a.flatMap(([id,label])=>{
+   if(!searchIndex.has(id)||q.solo.includes(id)||id==='extra')return []
+   const parts=searchIndex.get(id)
+   const ranks=terms.map(t=>parts.findIndex(part=>part.includes(t)))
+   if(ranks.includes(-1))return []
+   return [{id,label,rank:ranks.reduce((a,b)=>a+b,0)}]
+ }).sort((a,b)=>a.rank-b.rank)
+}
 const otherOptions={
  strength:['6'],risk:['5'],waitQ:['5'],direction:['4'],board:['6'],resultFocus:['5'],set_time:['timeOther'],
  set_trust:['trustOther'],set_safe:['safeOther'],set_change:['changeOther'],timeReason:['other'],fairArea:['other'],
@@ -924,7 +945,7 @@ function summary(m,team={}){
    'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'
  return {group,listed,intro,positive:m.positive,context:uniq(notes),effects:m.effects,safety:m.safety.map(s=>D.safeguards[s])}
 }
-return {read,valid,toggle,submit,decision,describe,summary,allowsText,detailGuard}
+return {read,valid,toggle,submit,decision,describe,summary,allowsText,detailGuard,findTopics}
 })();
 globalThis.MunjidFlow=Flow;
 })();

@@ -9,7 +9,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.75 "IBM Plex S
 h1,h2,h3,h4{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif;line-height:1.3;margin:0;text-wrap:balance}
 p{margin:0}
 a{color:inherit}
-button,textarea{font:inherit;color:inherit}
+button,textarea,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--orange);outline-offset:3px}
 .wrap{max-width:1200px;margin-inline:auto}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 24px;border-radius:999px;border:0;background:var(--orange);color:var(--deep);font-weight:600;cursor:pointer;text-decoration:none;transition:background .2s,transform .2s,box-shadow .2s}
@@ -67,6 +67,11 @@ button,textarea{font:inherit;color:inherit}
 .opt.multi::before{border-radius:5px}
 .opt small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 .opt.checked small{color:inherit}
+.topic-search{display:grid;gap:4px;margin:12px 0 22px}
+.topic-search label{font-weight:600}
+.topic-search input{padding:10px 14px;min-height:48px;width:100%;font-size:16px;border-radius:14px;background:var(--bg);border:1.5px solid var(--muted)}
+.topic-search input::placeholder{color:var(--muted);opacity:1}
+.topic-search input:focus{outline:3px solid var(--accent-text);outline-offset:2px}
 .q-title + .hint,.q-card > .notice + .hint{margin-bottom:14px}
 .opt:hover{border-color:var(--ocean);background:var(--tint);transform:translateY(-1px)}
 .opt.checked{border-color:var(--selected);background:var(--selected);color:#fff;box-shadow:0 6px 18px rgba(11,45,107,.18)}
@@ -88,7 +93,11 @@ button,textarea{font:inherit;color:inherit}
 .menu-group summary small{display:block;color:var(--muted);font-size:12.5px;font-weight:400;margin-top:2px}
 .menu-body{padding:14px;background:var(--paper)}
 .park-box{padding:14px;border-radius:14px;background:var(--tint);display:grid;gap:10px;margin-top:12px}
-.park-chips{display:flex;gap:8px;flex-wrap:wrap}
+.park-chips{display:grid;gap:6px}
+.selected-topic{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:15px}
+.selected-topic+.selected-topic{border-top:1px solid var(--line);padding-top:6px}
+.selected-topic>span{flex:1 1 230px}
+.selected-topic .btn-link{min-height:44px;padding:6px 10px;font-size:14px}
 .park-chip{border:1.5px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink);padding:8px 12px;min-height:44px;font-size:14px;cursor:pointer;text-align:start}
 .park-chip.parked{background:var(--selected);border-color:var(--selected);color:#fff}
 .reuse-box{padding:14px;border-radius:14px;background:var(--tint);display:grid;gap:10px;margin-top:12px}

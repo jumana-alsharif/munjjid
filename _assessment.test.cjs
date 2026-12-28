@@ -42,8 +42,11 @@ test('حماية الوصف تبدأ قبل أول سؤال مهما كان تر
 function page() {
   const handlers = {}
   const app = {innerHTML:''}
+  const resultList={set innerHTML(html){
+    app.innerHTML=app.innerHTML.replace(/(<div id="topic-results">)[\s\S]*?(<!-- end-topic-results -->)/,(_,open,end)=>open+html+end)
+  }}
   const document = {
-    getElementById: id => id === 'app' ? app : null,
+    getElementById: id => id === 'app' ? app : id==='topic-results'?resultList:null,
     addEventListener: (name, handle) => { handlers[name] = handle }
   }
   const context = { ASSESSMENT_DATA: data, MunjidFlow: flow, document, requestAnimationFrame() {} }
@@ -63,7 +66,11 @@ function page() {
     assert.ok(app.innerHTML.includes('id="extra-text"'))
     handlers.input({target:{id:'extra-text', value}})
   }
-  return { get html(){return app.innerHTML}, click, choose, answer, type }
+  function search(value){
+    assert.ok(app.innerHTML.includes('id="topic-search"'))
+    handlers.input({target:{id:'topic-search', value}})
+  }
+  return { get html(){return app.innerHTML}, click, choose, answer, type, search }
 }
 
 test('يمكن إلغاء التأجيل عندما يبقى موضوع واحد بعد إزالة الاختيار الآخر', () => {
@@ -729,4 +736,62 @@ test('الرجوع أثناء التعديل ثم تغيير إجابة أسبق
   assert.ok(!p.html.includes(data.inventory.miss.tx))
   p.click('cancel-edit')
   assert.ok(p.html.includes(data.inventory.miss.tx))
+})
+
+test('البحث في الموضوعات يفهم كلمات الزائر ويجد تفاصيل غير ظاهرة دون عرض موضوع مستبعد', () => {
+  const expected=[
+    ['الاستقالات','keep'],['استقالة','keep'],['تأخير الرواتب','pay'],['تَأخُّر الموافقات','approval'],['مواعيد المتطوعين','vol'],
+    ['طلبات ما تكتمل','reach'],['اعاده ادخال البيانات','duplicateWork'],
+    ['السـداد','pay'],['ننتظر زميل','set_time'],['نسخ الملفات','info'],
+    ['تسرب معلومات','privacy'],['صلاحيات الدخول','tech'],['تداخل الأدوار','ownership']
+  ]
+  for(const key of ['menu','generalMenu']){
+    for(const [words,id] of expected){
+      const matches=flow.findTopics(data.qs[key],words)
+      assert.ok(matches.some(m=>m.id===id),key+' · '+words)
+      assert.equal(new Set(matches.map(m=>m.id)).size,matches.length)
+    }
+    assert.deepEqual(flow.findTopics(data.qs[key],' '),[])
+    assert.deepEqual(flow.findTopics(data.qs[key],'ززننرر'),[])
+  }
+  const {next}=visit(...focus('approval'),study,['approval/waitQ','7'],['extend','yes'],['goals','1'],['goalCheck','1'],['strength','7'])
+  assert.equal(next.key,'generalMenu')
+  assert.ok(!flow.findTopics(next,'موافقة').some(m=>m.id==='approval'))
+})
+
+test('يمكن البحث والتحديد من أكثر من مجال ومراجعة الاختيارات دون نقل كلمات البحث للخلاصة', () => {
+  const p=page()
+  p.answer('focus')
+  assert.match(p.html,/id="topic-search"/)
+  p.search('استقالات')
+  assert.match(p.html,/data-id="keep"/)
+  assert.doesNotMatch(p.html,/data-id="complain"/)
+  p.choose('keep')
+  assert.match(p.html,/مراجعة الاختيارات/)
+  p.search('المتطوعين')
+  p.choose('vol')
+  p.click('toggle-park','keep')
+  p.search('غيرموجود<مثال>')
+  assert.doesNotMatch(p.html,/<مثال>/)
+  assert.match(p.html,/لم نجد/)
+  p.click('clear-search')
+  assert.ok(p.html.includes('class="park-chip parked"'))
+  p.answer()
+  for(const v of ['study','7','no','6'])p.answer(v)
+  assert.match(p.html,/خلاصة إجاباتكم/)
+  assert.doesNotMatch(p.html,/غيرموجود/)
+  assert.match(p.html,/مؤجّل باختياركم/)
+})
+
+test('يمكن إزالة اختيار واحد من قائمة المراجعة دون المساس ببقية الاختيارات', () => {
+  const p=page()
+  p.answer('focus');p.choose('vol');p.choose('miss')
+  p.click('toggle-park','miss')
+  p.click('remove-topic','vol')
+  assert.ok(p.html.includes('data-action="submit" disabled'))
+  p.click('toggle-park','miss')
+  p.answer();p.answer('study')
+  assert.ok(p.html.includes(data.qs.resultFocus.t))
+  p.click('back');p.click('back')
+  assert.ok(p.html.includes('data-id="vol" aria-pressed="false"'))
 })
