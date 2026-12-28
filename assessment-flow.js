@@ -131,14 +131,14 @@ function valid(q,a){
  if(!Array.isArray(a)||!a.length||a.length!==uniq(a).length||(!q.multi&&a.length>1))return false
  if(a.some(x=>!q.a.some(o=>o[0]===x)))return false
  if(a.length>1&&a.some(x=>(q.solo||[]).includes(x)))return false
- return !(q.sets||[]).some(s=>s.filter(x=>a.includes(x)).length>1)
+ return true
 }
 function toggle(q,answer,v){
  if(!q.a.some(o=>o[0]===v))return answer.slice()
  if(!q.multi)return [v]
  if(answer.includes(v))return answer.filter(s=>s!==v)
  if(q.solo?.includes(v))return [v]
- return answer.filter(s=>!q.solo?.includes(s)&&!(q.sets||[]).some(gs=>gs.includes(s)&&gs.includes(v))).concat(v)
+ return answer.filter(s=>!q.solo?.includes(s)).concat(v)
 }
 const item=(key,tx,mode='now')=>({key,tx,mode,main:[],verify:[],notes:[],answers:[],outside:[],state:'review',delay:false,rolesKnown:false,condition:'',partial:false})
 function read(seq){
@@ -471,14 +471,14 @@ function read(seq){
     break
    case 'pay':
     a=only('payQ')
-    if(a==='1'||a==='3'||a==='5'){
-      const p=only('payStep')
+    if(a==='1'||a==='3'){
+      const p=ask('payStep',x,a==='3'?{t:'في المواعيد التي توفّر فيها المبلغ كاملًا، ما الخطوة التي بقيت قبل السداد؟'}:{})[0]
       if(p==='1')approval(x)
       else if(p==='2')t(36)
       else if(p==='3'){if(!auditScope())return;v(36)}
       else if(p==='6'){v(36);n('نراجع اختلاف خطوة السداد بين الحالات.')}
       else {v(36);n('نراجع آخر خطوة معلومة في الصرف.')}
-      if((a==='3'||a==='5')&&x.state!=='out')mark(x,'أيّ تقييم لكفاية السيولة في الدفعات التي لم يتوفّر لها المبلغ.')
+      if(a==='3'&&x.state!=='out')mark(x,'أيّ تقييم لكفاية السيولة في الدفعات التي لم يتوفّر لها المبلغ.')
     }else if(a==='2'){
        x.delay=false;if(!auditScope())return;v(36);x.condition='payment';n('لم يتوفّر المبلغ في أيّ موعد. نتحقّق من وجود مسألة إجرائية مستقلّة. تقدير كفاية السيولة خارج الخدمة.')
     }else askMore('نستوضح توفّر المبلغ عند الاستحقاق. الرصيد وحده لا يحسم الإتاحة.')
@@ -768,10 +768,10 @@ function read(seq){
      const missed=currentIssues.some(x=>x.key==='miss')||hist.some(h=>h.key==='goals'&&intersects(h.answer,'2','3'))
      const effectChoices=Q.effects.a
        .filter(([id])=>!missed||id!=='target')
-       .filter(([id])=>!cost||!['cost','both'].includes(id)&&!(cost.extraEffort&&id==='effort'))
+       .filter(([id])=>!cost||id!=='cost'&&!(cost.extraEffort&&id==='effort'))
        .map(o=>delayed&&o[0]==='delay'?['delay','تأخّر إنجاز عمل آخر أو تقديم خدمة أخرى.']:o)
      const note=currentIssues.length>1?'اختاروا ما لاحظتموه دون ربط كل أثر بموضوع بعينه. لا تحتاجون إلى تكرار ما ذكرتموه.':'إذا كان ما ذكرتموه هو كل ما حدث، اختاروا «لم نلاحظ أثرًا إضافيًا».'
-     const eff=ask('effects',null,{a:effectChoices,note,...(cost?{sets:[]}:{})})
+     const eff=ask('effects',null,{a:effectChoices,note})
      for(const x of currentIssues.filter(x=>x.condition==='priority')){
        if(eff.includes('none'))stop(x,'none','حُسم ترتيب الأولويات ولم يظهر أثر إضافي.')
        else if(eff.includes('unknown')||currentIssues.length>1){
@@ -779,7 +779,7 @@ function read(seq){
          alerts.push('لا ننسب الأثر العام إلى تعارض الأولويات بعد حسمه.')
        }
      }
-     if(intersects(eff,'effort','both','team'))alerts.push('قد يكون عبء العمل جديرًا بالتحقّق. لا نضيف أداة أو سعرًا من أثر عام وحده.')
+     if(intersects(eff,'effort','team'))alerts.push('قد يكون عبء العمل جديرًا بالتحقّق. لا نضيف أداة أو سعرًا من أثر عام وحده.')
      if(intersects(eff,'quality','benefit','target'))alerts.push('الآثار إشارة للتحقّق فقط. لا ننسبها إلى مسألة بعينها.')
      // The referral answer can be the first evidence of delay.
      scopeStage='غياب صاحب القرار'
@@ -788,8 +788,8 @@ function read(seq){
      const missing=can().some(x=>x.mode==='now'&&!x.rolesKnown)
      const clearRoles=result.strengths?.good.some(a=>a.id==='10')
      const hasRoles=clearRoles||can().some(x=>x.key==='ownership'&&x.answers.some(h=>h.key==='roleDetail'))
-     const trigger=!hasRoles&&(can().some(x=>!x.rolesKnown&&(x.delay||x.extraEffort))||missing&&intersects(eff,'delay','effort','both'))
-     if(hasRoles&&missing&&(delayed||intersects(eff,'delay','effort','both')))alerts.push('وُصفت المسؤوليات مباشرة. نتحقّق من الموقف المقصود دون افتراض أنه يفسّر التأخّر أو الجهد.')
+     const trigger=!hasRoles&&(can().some(x=>!x.rolesKnown&&(x.delay||x.extraEffort))||missing&&intersects(eff,'delay','effort'))
+     if(hasRoles&&missing&&(delayed||intersects(eff,'delay','effort')))alerts.push('وُصفت المسؤوليات مباشرة. نتحقّق من الموقف المقصود دون افتراض أنه يفسّر التأخّر أو الجهد.')
      if(trigger){
        const a=ask('roles')
        if(intersects(a,'1','2','3','4','5')){
@@ -820,7 +820,14 @@ function read(seq){
    result.positive=strengths.labels.map((label,i)=>strengths.answer[i]==='6'?strengths.text:label).filter(Boolean)
  }
  const effects=hist.find(h=>h.key==='effects')
- if(effects)result.effects=effects.labels.map((label,i)=>effects.answer[i]==='other'&&effects.text?effects.text:label)
+ if(effects){
+   const combined=effects.answer.includes('effort')&&effects.answer.includes('cost')
+   const first=effects.answer.findIndex(id=>id==='effort'||id==='cost')
+   result.effects=effects.answer.flatMap((id,i)=>{
+     if(combined&&(id==='effort'||id==='cost'))return i===first?['زاد الجهد والتكلفة معًا.']:[]
+     return [id==='other'&&effects.text?effects.text:effects.labels[i]]
+   })
+ }
  for(const x of issues){
     if(['none','out','later','ask'].includes(x.state)){x.main=[];x.verify=[]}
     x.main=uniq(x.main).filter(t=>!D.support.includes(t))
@@ -884,6 +891,14 @@ function checkFor(x){
    if(answered('volQ','6')&&!answered('volQ','5'))return 'بعد إتمام الفرصة، كيف تصل الدعوة التالية للمتطوّعين وكيف تعرفون من يرغب في العودة؟'
  }
  if(topic==='reach'&&answered('reachQ','1')&&!answered('reachQ','2','3'))return 'كيف تعرفون أن خبر الخدمة وصل إلى الفئة التي تريدون خدمتها؟'
+ if(topic==='buy'){
+   if(answered('buyQ','1'))return 'متى ظهرت الحاجة إلى الشراء، وما الخطوة المتبقّية قبل إصدار الطلب؟'
+   if(answered('buyQ','2'))return 'متى كان موعد التسليم، وما آخر تحديث وصلكم عن الطلب؟'
+   if(answered('buyQ','3'))return 'ما الذي بقي لإتمام الاستلام بعد وصول المواد وفحصها؟'
+   if(answered('buyQ','4'))return 'ما الذي وصل من الطلب، ومتى تحتاجون الجزء المتبقّي؟'
+   if(answered('buyQ','8'))return 'متى علمتم بالإلغاء أو تعذّر التوريد، وما الذي احتجتم إليه بعدها؟'
+   if(!answered('buyQ','6'))return 'في آخر طلب تأخّر، ما آخر خطوة تعرفون وقت حدوثها؟'
+ }
  if(topic==='pay'&&answered('payStep','1'))return 'متى اكتمل طلب السداد، ومتى وصل إلى صاحب الموافقة مقارنة بموعد الاستحقاق؟'
  if(answered('resultFocus','margin'))return 'عند مقارنة فترتين، كيف تغيّر عدد الطلبات وما الخطوات التي تغيّرت مع زيادة المبيعات أو تراجعها؟'
  if(topic==='cost'){
@@ -964,7 +979,7 @@ function describe(x){
    if(h.text){const ids=[...(otherOptions[h.key]||[])];if(h.key==='effects')ids.push('other');if(h.key==='otherKind')ids.push('1','2','3','4');labels=h.labels.filter((t,i)=>t!==x.tx&&!ids.includes(h.answer[i]))}
    if(!labels.length)continue
    if(h.key==='payQ'){
-    facts.push(({'1':'كان المبلغ كاملًا متاحًا عند حلول الموعد في كل مرّة.','2':'لم يتوفّر المبلغ كاملًا عند حلول الموعد في أيّ مرّة.','3':'توفّر المبلغ كاملًا في بعض المواعيد فقط.','5':'توفّر المبلغ كاملًا في معظم المواعيد.','4':'لا نعرف هل توفّر المبلغ عند حلول الموعد.'})[h.answer[0]])
+    facts.push(({'1':'كان المبلغ كاملًا متاحًا عند حلول الموعد في كل مرّة.','2':'لم يتوفّر المبلغ كاملًا عند حلول الموعد في أيّ مرّة.','3':'توفّر المبلغ كاملًا في بعض المواعيد فقط.','4':'لا نعرف هل توفّر المبلغ عند حلول الموعد.'})[h.answer[0]])
    }else if(h.key==='privacyQ'){
     facts.push(({'1':'نريد الوقاية من فقدان المعلومات أو كشفها.','2':'وقعت حادثة تتعلّق بالمعلومات أو نشتبه في وقوعها.','3':'لم نحدّد بعد طبيعة القلق بشأن المعلومات.'})[h.answer[0]])
    }else if(h.key==='approver'&&h.answer[0]==='1')facts.push('كان هناك بديل مخوّل يستطيع اعتماد الطلب في الوقت المطلوب.')

@@ -157,9 +157,9 @@ test('يُفحص توزيع المسؤوليات مرة عند تأخّر الإ
     assert.ok(model.done)
     assert.equal(model.hist.filter(h=>h.key==='effects').length,1)
   }
-  for (const effect of ['cost','unknown','quality','effort','delay','both']) {
+  for (const effect of ['cost','unknown','quality','effort','delay',['cost','effort'],['effort','cost']]) {
     const {next} = visit(...absentApprover,['effects',effect])
-    assert.equal(next?.key, ['effort','delay','both'].includes(effect)?'roles':undefined)
+    assert.equal(next?.key, [effect].flat().some(id=>['effort','delay'].includes(id))?'roles':undefined)
   }
 })
 
@@ -1050,4 +1050,82 @@ test('يمكن تفصيل محور من الخلاصة ثم العودة دون 
   p.answer('none');p.answer('6')
   assert.match(p.html,/axis-card signal-issue" data-action="open-card" data-id="flow"/)
   assert.match(p.html,/axis-card signal-risk" data-action="open-card" data-id="hr"/)
+})
+
+test('عامل الخطر الموصوف يختلف في التفاصيل عن قلق مستقبلي بلا عامل محدد',()=>{
+  const source=area(boardFor(...focus('source'),study,...finish),'money')
+  assert.equal(source.status,'risk')
+  assert.equal(source.items[0].risk.kind,'factor')
+  assert.match(source.items[0].risk.consequence,/إذا|عند/)
+  const funding=area(boardFor(...focus('fund'),['fund/scope','study'],['fund/fundQ','5'],...finish),'money')
+  assert.equal(funding.status,'risk')
+  assert.equal(funding.items[0].risk.kind,'concern')
+  assert.ok(!funding.items[0].risk.consequence.includes('انقطع التمويل بالفعل'))
+  const user=page()
+  for(const v of ['focus','fund','study','5','6'])user.answer(v)
+  assert.match(user.html,/خطر محتمل/)
+  assert.ok(!user.html.split('class="answers-review"')[0].includes('تعطّل التمويل'))
+})
+
+test('عند اجتماع مشكلة وخطر يتضح ما حدث وما قد يحدث في كل حالة',()=>{
+  const coverage=area(boardFor(...focus('vol'),study,['vol/volQ',['5','7']],...finish,noEffects),'hr')
+  const item=coverage.items[0]
+  assert.deepEqual(item.flags,['issue','risk'])
+  assert.match(item.risk.signs.join(' '),/عدد كاف/)
+  assert.doesNotMatch(item.risk.signs.join(' '),/إتمام ما اتّفقنا/)
+  const continuity=area(boardFor(...focus('continuity'),study,['continuity/continuityQ',['1','5','6']],['continuity/absenceQ','2'],...finish,noEffects),'future')
+  assert.equal(continuity.items[0].risk.signs.length,2)
+  assert.doesNotMatch(continuity.items[0].risk.signs.join(' '),/تأخّر العمل/)
+  assert.match(continuity.items[0].risk.consequence,/نظام|التوريد/)
+})
+
+test('مجهول الإحالة وارتفاع الإجمالي مع حجم الطلبات لا يثبتان مشكلة قائمة بذاتهما',()=>{
+  const approval=[...focus('approval'),study,['approval/waitQ','2'],...finish,noEffects,['approval/approver','1']]
+  for(const answer of ['1','5','6']){
+    const issue=area(boardFor(...approval,['approval/refer',answer]),'flow')
+    assert.equal(issue.status,'unknown')
+  }
+  const cost=area(boardFor(...focus('cost'),['cost/scope','study'],['cost/costQ','volume'],...finish,noEffects),'money')
+  assert.equal(cost.status,'unknown')
+  assert.match(cost.items[0].row.check,/الطلب الواحد/)
+  const effort=area(boardFor(...focus('cost'),['cost/scope','study'],['cost/costQ',['volume','effort']],...finish,noEffects,['roles','6']),'money')
+  assert.equal(effort.status,'issue')
+})
+
+test('يُسأل المتأخّر في السداد عن المواعيد التي توفر فيها المبلغ ولا يتعارض بعض مع معظم',()=>{
+  const first=[...focus('pay'),['pay/scope','study']]
+  const availability=visit(...first).next
+  assert.equal(availability.a.length,4)
+  assert.doesNotMatch(availability.a.flat().join(' '),/معظم/)
+  const mixed=visit(...first,['pay/payQ','3'])
+  assert.match(mixed.next.t,/توفّر/)
+  assert.doesNotMatch(visit(...first,['pay/payQ','1']).next.t,/المواعيد التي/)
+  const summary=visit(...first,['pay/payQ','3'],['pay/payStep','2'],...finish,noEffects,['roles','6']).summary
+  assert.equal(summary.listed[0].partial,true)
+  assert.match(summary.listed[0].facts.join(' '),/بعض/)
+})
+
+test('سؤال التوريد يصف ما وصل ولا يفترض علم الزائر بعمل المورّد أو وصول الطلب فعلاً',()=>{
+  const first=[...focus('buy'),['buy/scope','study']]
+  const pending=visit(...first).next
+  assert.doesNotMatch(pending.a.find(([id])=>id==='2')[1],/لم يبدأ/)
+  assert.match(pending.a.find(([id])=>id==='2')[1],/لم يصل/)
+  for(const [value,expected] of [['1',/إصدار|صدور/],['2',/متابعة|تحديث/],['4',/الباقي|المتبقّي/],['3',/فحص|استلام/],['8',/الإلغاء|التعذّر|تعذّر/]]){
+    const info=visit(...first,['buy/buyQ',value]).summary.listed[0]
+    assert.match(info.check,expected)
+    assert.doesNotMatch(info.check,/وصلت المواد فعلًا/)
+  }
+})
+
+test('لا يلزم خيار ثالث لزيادة الجهد والتكلفة، وتبقى بقية الآثار مستقلة',()=>{
+  const start=[...focus('decisions'),study,...finish]
+  const q=visit(...start).next
+  const a=flow.toggle(q,flow.toggle(q,[],'effort'),'cost')
+  assert.deepEqual(a,['effort','cost'])
+  assert.deepEqual(flow.toggle(q,a,'effort'),['cost'])
+  assert.deepEqual(flow.toggle(q,a,'none'),['none'])
+  const {model,summary}=visit(...start,['effects',['cost','quality','effort']],['roles','6'])
+  assert.equal(model.hist.filter(h=>h.key==='roles').length,1)
+  assert.deepEqual(summary.effects,['زاد الجهد والتكلفة معًا.','تراجعت جودة العمل أو تكرّرت الأخطاء.'])
+  assert.ok(visit(...start,['effects','cost']).model.done)
 })

@@ -187,6 +187,7 @@ html:has(.choice-bar){scroll-padding-bottom:100px}
 .facts span::before{content:"•";color:var(--orange);margin-inline-end:6px}
 .check-question{margin:4px 0 0;line-height:1.65;font-size:15px}
 .check-question b{display:inline-block;color:var(--accent-text);margin-inline-end:5px;font-weight:600}
+.risk-note{font-size:14px;color:var(--muted);padding-inline-start:10px;border-inline-start:3px solid var(--orange)}
 .boundary,.context-box{font-size:14px;color:var(--muted)}
 .boundary b{display:block;color:var(--ink)}
 .effect-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}

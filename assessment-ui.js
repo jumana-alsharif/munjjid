@@ -37,7 +37,7 @@ function tag(text,on){return '<span class="tag'+(on?' on':'')+'">'+esc(text)+'</
 
 function optionHTML(q,id,label){
  const multi=q.multi,selected=state.ui.answer.includes(id);
- const solo=q.solo?.includes(id)&&!q.menu&&q.key!=='strength'?'<small>تُختار بمفردها</small>':(q.sets?.some(g=>g.includes(id))?'<small>اختيار واحد فقط من هذه المجموعة</small>':'');
+ const solo=q.solo?.includes(id)&&!q.menu&&q.key!=='strength'?'<small>تُختار بمفردها</small>':'';
  return '<button type="button" class="opt'+(multi?' multi':'')+(selected?' checked':'')+'" data-action="toggle-opt" data-id="'+esc(id)+'" aria-pressed="'+(selected?'true':'false')+'"><span>'+esc(label)+solo+'</span></button>';
 }
 
@@ -138,7 +138,6 @@ function renderQuestion(model){
  if(menu)hints.push(menu.hint);
  else if(q.multi&&!strength&&q.key!=='skillsQ')hints.push('اختاروا كل ما ينطبق.');
  if(q.hint)hints.push(q.hint);
- if(q.key==='effects'&&q.sets?.length)hints.push('إذا زاد الجهد والتكلفة، اختاروا «زاد الجهد والتكلفة معًا».');
  const section=q.section==='البداية'?'التشخيص المجاني':(q.section||'التشخيص المجاني');
  const opts=menu?renderMenu(q):strength?renderStrengths(q):'<div class="options'+(q.a.length>4?' two-col':'')+'">'+q.a.map(([id,label])=>optionHTML(q,id,label)).join('')+'</div>';
  const pin=q.parkable&&(selected.length>0||state.ui.axes.length>0);
@@ -226,14 +225,21 @@ function badge(id,title){
 }
 function cardTitle(card){
  const row=card.items[0].row;
+ if(card.status==='risk')return card.items.some(i=>i.flags.includes('risk')&&i.risk?.kind!=='concern')?'عامل خطر':'خطر محتمل';
  if(card.status!=='unknown'||!row||card.items.some(i=>i.row?.state!==row.state))return Results.statuses[card.status].title;
  return ({later:'مؤجّل',out:'خارج النطاق',none:'لا حاجة الآن',ask:'يحتاج توضيحًا'})[row.state]||'غير محسوم';
 }
 function renderItem(item){
- const row=item.row;
- const labels=item.flags.map(id=>badge(id,row&&id==='unknown'?outcomes[row.state]?.title:null)).join('');
- const body=row?renderSubject(row):'<strong>'+esc(item.label)+'</strong>'+(item.explanation?'<p class="hint">'+esc(item.explanation)+'</p>':'');
- return '<div class="signal-item"><div class="row">'+labels+'</div>'+body+'</div>';
+ const {row,risk}=item;
+ const combined=risk&&item.flags.includes('issue');
+ const labels=item.flags.filter(id=>id!=='risk').map(id=>badge(id,row&&id==='unknown'?(row.state==='review'?'يحتاج تحقّقًا':outcomes[row.state]?.title):null)).join('');
+ const riskBadge=badge('risk',risk?.kind==='concern'?'خطر محتمل':'عامل خطر');
+ const shown=combined?{...row,facts:row.facts.filter(f=>!risk.signs.includes(f)),check:null}:row;
+ const detail=shown?renderSubject(shown):'<strong>'+esc(item.label)+'</strong>'+(item.explanation?'<p class="hint">'+esc(item.explanation)+'</p>':'');
+ const extra=combined?'<div class="row">'+riskBadge+'</div><div class="facts">'+risk.signs.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>':'';
+ const consequence=risk?.consequence?'<p class="risk-note">'+esc(risk.consequence)+'</p>':'';
+ const check=combined&&row.check?'<p class="check-question"><b>سؤال للتحقّق</b> '+esc(row.check)+'</p>':'';
+ return '<div class="signal-item"><div class="row">'+(labels||(risk?riskBadge:badge('risk','عامل خطر')))+'</div>'+detail+extra+consequence+check+'</div>';
 }
 function renderBoard(board,model){
  const {statuses}=Results;

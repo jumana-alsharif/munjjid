@@ -4,7 +4,7 @@
 const D=globalThis.ASSESSMENT_DATA;
 const statuses={
   issue:{title:'مشكلة قائمة',definition:'وصفتم صعوبة تحدث الآن أو حدثت بالفعل.'},
-  risk:{title:'عامل خطر',definition:'هناك وضع قد يعرّض العمل للتعثّر، دون الجزم بوقوعه.'},
+  risk:{title:'خطر محتمل',definition:'عامل خطر يصف وضعًا قائمًا قد يعرّض العمل للتعثّر. وقد تذكرون تخوّفًا من المستقبل دون تحديد العامل بعد.'},
   improve:{title:'فرصة تحسين',definition:'جانب ترغبون في تطويره أو تركتموه بلا علامة في سؤال نقاط القوة.'},
   good:{title:'يسير جيدًا',definition:'وصفتم جانبًا يسير جيدًا أو هدفًا تحقّق.'},
   unknown:{title:'غير مُقيّم',definition:'تجاوزتم الجانب أو لم تتوفّر معلومات كافية لتحديد حالته.'}
@@ -55,13 +55,61 @@ function indications(x){
  }
  if(key==='extra')return x.mode==='improve'?['improve']:['unknown'];
  if(key==='retentionRisk'&&answer('retentionQ','4'))return ['unknown'];
- if(key==='delegate'||key==='external')return ['risk'];
+ if(key==='approval'&&answer('refer','1','5','6'))return ['unknown'];
+ if(key==='cost'&&x.answers.some(h=>h.key==='costQ'&&h.answer.length===1&&h.answer[0]==='volume'))return ['unknown'];
+ if(key==='delegate')return ['risk'];
+ if(key==='external')return answer('externalQ','1','2','3')?['improve']:['unknown'];
  if(key==='priority'&&x.condition==='priority'&&x.state==='ask')return ['unknown'];
  if(key==='fit'&&answer('fitQ','5'))return ['unknown'];
  if(x.mode==='now')return ['issue'];
  if(x.mode==='risk')return ['risk'];
  if(x.mode==='improve'&&x.state!=='ask')return ['improve'];
  return ['unknown'];
+}
+
+// Describe a possible consequence separately from the observation that prompted it.
+function exposure(x){
+ const signs=[],effects=[];
+ let kind='factor';
+ const has=(q,id)=>x.answers.some(h=>h.key===q&&h.answer.includes(id));
+ function include(q,id,consequence){
+   const entry=x.answers.find(h=>h.key===q&&h.answer.includes(id));
+   if(!entry)return;
+   signs.push(entry.labels[entry.answer.indexOf(id)]);
+   effects.push(consequence);
+ }
+ if(x.key==='continuity'||x.key==='risk'||x.key==='extra'){
+   const absence='عند غياب مَن يتولّى المهمة، قد يتأخّر العمل أو يتوقّف.';
+   const supply='إذا انقطع التوريد، قد يتعذّر إكمال الطلبات التي تعتمد عليه.';
+   include('continuityQ','3',absence);
+   include('continuityQ','4','قد يحتاج البديل إلى وقت أطول من المتاح لإنجاز العمل.');
+   include('continuityQ','5','إذا توقّف النظام، قد تتعطّل المهام التي تعتمد عليه.');
+   include('continuityQ','6',supply);
+   include('risk','1',absence);
+   include('risk','2',supply);
+   include('risk','3','قد تتأخّر الطلبات إذا زاد حجم العمل على الوقت المتاح.');
+   include('risk','4','قد يتعذّر تطبيق المتطلّب الجديد في موعده إذا بقيت الإجراءات كما هي.');
+   if(!effects.length)kind='concern';
+ }else if(x.key==='vol'){
+   kind='concern';
+   include('volQ','7','قد تبقى مهام بلا تغطية إذا لم يكتمل العدد المطلوب.');
+ }else if(x.key==='confidence'){
+   kind='concern';
+   include('trustQ','2','تغيّر التعامل وحده لا يثبت تراجع الثقة.');
+   include('trustQ','3','لم نعتبر هذا التخوّف دليلًا على أن الثقة تراجعت.');
+ }else{
+   const consequences={
+    delegate:'عند غياب صاحب القرار أو انشغاله، قد تتراكم القرارات بانتظاره.',
+    source:'إذا انخفض دخل هذا المصدر، قد تتأثّر الأعمال التي تعتمد عليه.',
+    capacity:'إذا زادت الطلبات، قد لا يتّسع وقت الفريق لإنجازها في مواعيدها.',
+    cash:'قد يتأخّر الوفاء بالالتزامات إذا لم يتوفّر المبلغ في موعده.',
+    fund:'قد تتأثّر الأنشطة المرتبطة بالتمويل إذا لم يتجدّد.',
+    retentionRisk:'قد يصعب استمرار بعض المهام إذا غادر من يتولّاها.'
+   };
+   if(['cash','fund'].includes(x.key)||x.key==='retentionRisk'&&!has('retentionQ','1'))kind='concern';
+   if(consequences[x.key])effects.push(consequences[x.key]);
+ }
+ return {kind,signs,consequence:[...new Set(effects)].join(' ')};
 }
 
 function build(model,summary=globalThis.MunjidFlow.summary(model)){
@@ -79,7 +127,9 @@ function build(model,summary=globalThis.MunjidFlow.summary(model)){
  const issues=new Map(model.issues.map(x=>[x.key,x]));
  for(const row of summary.listed){
    const x=issues.get(row.key);
-   add(areaFor(x),indications(x),{row});
+   const flags=indications(x);
+   const risk=flags.includes('risk')?exposure(x):undefined;
+   add(areaFor(x),flags,{row,risk});
  }
  const strengths=summary.strengths;
  if(strengths){
