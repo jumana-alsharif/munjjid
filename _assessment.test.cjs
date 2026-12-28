@@ -546,3 +546,73 @@ test('يظل وصف الخطر متاحًا إذا أُجّل الموضوع ا�
     assert.ok(!flow.valid(next,['covered']))
   }
 })
+
+test('توضح اللغة تعدد الطلبات وتفصل الأثر الإضافي عن الملاحظة الأولى', () => {
+  const single=visit(...focus('miss'))
+  const multiple=visit(...focus('miss','tech'))
+  assert.doesNotMatch(single.next.a.find(a=>a[0]==='mixed')[1],/يختلف/)
+  assert.match(multiple.next.a.find(a=>a[0]==='mixed')[1],/يختلف/)
+  const {next}=visit(...focus('risk'),study,['risk/risk','1'])
+  assert.doesNotMatch(next.note,/على الجميع/)
+  const additional=visit(...focus('reach'),['reach/scope','study'],['reach/reachQ','3'],...finish)
+  assert.match(additional.next.t,/إضافي/)
+  assert.match(additional.summary.listed[0].label,/إكمال/)
+})
+
+test('يدل انتظار زميل وتغيّر موعد التطوع على موقفين مختلفين دون افتراض تأخر أو نقص تدريب', () => {
+  const tasks=visit(...focus('set_time'),study,['set_time/set_time','short'],['set_time/timeReason','colleague'],...finish,noEffects)
+  assert.ok(tasks.model.done)
+  assert.ok(tasks.model.issues[0].main.includes(36))
+  assert.doesNotMatch(tasks.summary.listed[0].facts.join(' '),/موافقة/)
+  const vol=visit(...focus('vol'),study,['vol/volQ',['5','6','schedule']],...finish,noEffects)
+  assert.ok(vol.model.done)
+  assert.ok(vol.model.issues[0].verify.includes(36))
+  assert.ok(!vol.model.issues[0].verify.includes(42))
+  assert.match(vol.summary.listed[0].facts.join(' '),/مواعيد/)
+  assert.equal(visit(...focus('vol'),study,['vol/volQ','7'],...finish).model.done,true)
+  const mixed=visit(...focus('vol'),study,['vol/volQ',['schedule','7']],...finish)
+  assert.equal(mixed.next.key,'effects')
+})
+
+test('يختلف سؤال متابعة الأهداف ونقاط القوة إن لم تحدد الجهة أهدافًا', () => {
+  const general=[['start','general']]
+  const noGoals=visit(...general,['goals','5'],['goalCheck','1'])
+  assert.equal(noGoals.next.key,'strength')
+  assert.ok(!flow.valid(noGoals.next,['1']))
+  assert.ok(!flow.valid(visit(...general,['goals','3'],['goalCheck','3']).next,['1']))
+  assert.ok(flow.valid(visit(...general,['goals','1'],['goalCheck','1']).next,['1']))
+  const context=visit(...general,['goals','5'],['goalCheck','1'],['strength','2'],['generalMenu','nothing'],['growth','6'])
+  assert.ok(context.summary.context.some(c=>c.includes('متابعة التقدّم')))
+  assert.doesNotMatch(context.summary.intro,/لا حاجة|لم تظهر مؤشر/)
+})
+
+test('القلق بشأن الثقة لا يصبح تقريرًا بأن الثقة تراجعت', () => {
+  for(const [option,actual] of [['1',true],['2',true],['3',false]]){
+    const result=visit(...focus('confidence'),study,['confidence/trustQ',option],...finish)
+    assert.equal(result.next?.key,actual?'effects':undefined)
+    assert.doesNotMatch(result.summary.listed[0].label,/تراجع ثقة/)
+  }
+})
+
+test('لا يجبر سؤال القياس الزائر على الاختيار بين مراجعة المؤشرات ومتابعة النتيجة أو إثبات السبب', () => {
+  for(const [path,key,internal,external,unsure] of [
+    [[...focus('measure'),study],'measure/evidence','1',['2','3'],'4'],
+    [[...focus('set_change'),['set_change/set_change','measure']],'set_change/measureGoal','method',['trend','cause'],'unknown']
+  ]){
+    const {next}=visit(...path)
+    assert.ok(!flow.valid(next,[internal,unsure]))
+    for(const choices of [[internal,...external],[...external,internal]]){
+      const {summary,model}=visit(...path,[key,choices])
+      const row=summary.listed[0]
+      assert.equal(row.state,'review')
+      assert.equal(row.external.length,2)
+      assert.ok(row.partial)
+      assert.ok(model.issues[0].main.includes(43))
+      assert.equal(model.next.key,'extend')
+    }
+    const outside=visit(...path,[key,external])
+    assert.ok(outside.model.done)
+    assert.equal(outside.summary.listed[0].state,'out')
+    assert.equal(outside.summary.listed[0].external.length,2)
+  }
+})

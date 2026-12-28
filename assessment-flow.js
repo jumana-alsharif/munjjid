@@ -10,7 +10,7 @@ if(on('short')){
  result.actual=true
  const ans=ask('timeReason')
  if(has(ans,'usual','peak')){keep('short');tool('load');note(has(ans,'usual')?'نقارن المهام المتكرّرة بالوقت المتاح.':'نراجع أوقات ازدياد العمل دون تعميمها على بقية السنة.')}
- if(has(ans,'wait')){keep('short');tool('process');note('نتتبّع الانتظار قبل افتراض أن المهام أكثر من الوقت المتاح.')}
+ if(has(ans,'wait','colleague')){keep('short');tool('process');note('نتتبّع الانتظار قبل افتراض أن المهام أكثر من الوقت المتاح.')}
  if(has(ans,'unknown','other'))check('نستوضح موضع ضيق الوقت إذا كان سيغيّر الفحص.')
 }
 if(on('uneven')){keep('uneven');tool('load');note('نقارن توزيع المهام والوقت بين الأدوار، دون تقييم الأفراد.')}
@@ -67,11 +67,11 @@ if(scope==='org'){
   if(has(a,'unknown','other'))check('نستوضح موضع التعثّر دون افتراض نقص تدريب أو مقاومة للتغيير.')
  }
  if(on('measure')){
-  const a=ask("measureGoal")[0]
-  if(a==='method'){keep('measure',false);tool('metrics');note('نراجع ارتباط المؤشّرات بالنتائج وطريقة قياسها.')}
-  if(a==='trend')excluded('متابعة التحسّن بعد التطبيق تُراجع كخدمة متابعة منفصلة عن التشخيص.')
-  if(a==='cause')excluded('إثبات أن التغيير هو سبب النتيجة يحتاج إلى تقييم متخصّص. المقارنة وحدها لا تكفي.')
-  if(a==='unknown')check('نوضّح ما إذا كان المطلوب مراجعة القياس أو متابعة النتائج أو إثبات السبب.')
+  const a=ask('measureGoal')
+  if(a.includes('method')){keep('measure',false);tool('metrics');note('نراجع ارتباط المؤشّرات بالنتائج وطريقة قياسها.')}
+  if(a.includes('trend'))excluded('متابعة التحسّن بعد التطبيق خدمة منفصلة عن التشخيص.')
+  if(a.includes('cause'))excluded('إثبات أن التغيير هو سبب النتيجة يحتاج إلى تقييم متخصّص.')
+  if(a.includes('unknown'))check('نوضّح ما إذا كان المطلوب مراجعة القياس أو متابعة النتائج أو إثبات السبب.')
  }
 }
 if(ids.some(i=>i.endsWith('Other')||i.endsWith('Unknown')))check('نستوضح المطلوب عند الحاجة. لا نرشّح أداة من هذه الإجابة وحدها.')
@@ -307,11 +307,14 @@ function read(seq){
   switch(k){
    case 'miss':case 'decline':useRes(x,q('resultFocus'));break
    case 'measure':
-    a=only('evidence')
-    if(a==='1')t(43)
-    else if(a==='2')off('متابعة التحسّن بعد التطبيق خدمة منفصلة عن التشخيص.')
-    else if(a==='3')off('إثبات السببية يحتاج إلى تقييم متخصّص.')
-    else askMore('نحدّد المطلوب من القياس أولًا.')
+    a=q('evidence')
+    if(a.includes('1'))t(43)
+    if(a.includes('2'))mark(x,'متابعة التحسّن بعد التطبيق خدمة منفصلة عن التشخيص.')
+    if(a.includes('3'))mark(x,'إثبات أن الإجراء هو سبب النتيجة يحتاج إلى تقييم متخصّص.')
+    if(!x.main.length){
+      if(x.outside.length){x.state='out';x.partial=false}
+      else askMore('نحدّد المطلوب من القياس أولًا.')
+    }
     break
    case 'direction':
     a=q('direction');if(intersects(a,'1','2'))t(43);if(a.includes('3')){t(26);v(28);n('لا تُستخدم أداة توافق المؤسّسين إلا إذا كان الاختلاف بين الشركاء المؤسّسين.')}
@@ -345,7 +348,7 @@ function read(seq){
    case 'workCrowd':
     a=q('timeReason')
     if(intersects(a,'usual','peak'))t(34)
-    if(a.includes('wait'))t(36)
+    if(intersects(a,'wait','colleague'))t(36)
     if(!x.main.length)askMore('نحدّد أين يضيق الوقت أولًا.')
     break
    case 'performance':
@@ -389,10 +392,10 @@ function read(seq){
     break
    case 'vol':
     a=q('volQ')
-    if(intersects(a,'1','2','3','4','5','6'))v(36)
+    if(intersects(a,'1','2','3','4','5','6','schedule'))v(36)
     if(intersects(a,'3','4'))v(26)
     if(a.includes('6'))n('إتمام الفرصة وعدم العودة يختلف عن الانقطاع خلالها.')
-    if(a.includes('7')){if(!intersects(a,'1','2','3','4','5','6'))noteRisk();n('نراجع احتمال عدم التغطية بما يلائم التطوّع.');v(41)}
+    if(a.includes('7')){if(!x.verify.length)noteRisk();n('نراجع احتمال عدم التغطية بما يلائم التطوّع.');v(41)}
     n('نراجع ملاءمة الفحص للتطوّع قبل الاختيار. لا تُطبّق تهيئة الموظّفين تلقائيًا.')
     if(!x.verify.length)askMore('نستوضح جانب التجربة الذي ترغب الجهة في مراجعته.')
     break
@@ -539,7 +542,7 @@ function read(seq){
    if(picked.length===1){
      if(x.state==='ask'){add(x);return}
      x.tx=Q[base.q].a.find(o=>o[0]===picked[0])[1]
-     if(picked[0]==='measure'&&more.measureGoal?.[0]==='method')x.tx='نريد معرفة مدى ملاءمة طريقة قياس التحسّن بعد التغيير.'
+     if(picked[0]==='measure'&&more.measureGoal?.includes('method'))x.tx='نريد معرفة مدى ملاءمة طريقة قياس التحسّن بعد التغيير.'
      if(picked[0]==='silence'||picked[0]==='blame')x.mode='now'
      if(picked[0]==='plan'||picked[0]==='prep')x.mode='risk'
      add(x);return
@@ -568,7 +571,7 @@ function read(seq){
          if(!r.out.length&&x.scope==='partial')z.outside.push('التنفيذ أو الجانب المتخصّص.')
        }
      }
-     if(id==='measure'&&more.measureGoal?.[0]==='method')z.tx='نريد معرفة مدى ملاءمة طريقة قياس التحسّن بعد التغيير.'
+     if(id==='measure'&&more.measureGoal?.includes('method'))z.tx='نريد معرفة مدى ملاءمة طريقة قياس التحسّن بعد التغيير.'
      add(z)
    }
  }
@@ -636,7 +639,8 @@ function read(seq){
    const goals=has('miss')?'known':ask('goals')[0]
    const proof=ask('goalCheck',null,goals==='5'?D.noGoals:{})[0]
    result.goals=hist.filter(h=>['goals','goalCheck'].includes(h.key)).map(h=>({title:h.key==='goals'?'أهداف الفترة':goals==='5'?'متابعة التقدّم':'التحقّق من الأهداف',label:h.labels[0]}))
-   ask('strength')
+   const withoutTargets=['3','5'].includes(goals)
+   ask('strength',null,withoutTargets?{a:Q.strength.a.filter(([id])=>id!=='1')}:{})
    const except=menuItems.filter(id=>has(id)||id==='uncertain'&&hist.some(h=>h.key==='unclear'))
    const buckets=ask('generalMenu',null,{a:Q.generalMenu.a.filter(([id])=>!except.includes(id)).map(a=>a[0]==='nothing'&&result.selected.length?['nothing','لم نجد موضوعًا إضافيًا نريد مراجعته.']:a),t:result.selected.length?'هل هناك موضوع آخر تودّون فهمه أو تحسينه؟':Q.generalMenu.t})
    if(!intersects(buckets,'nothing','unsureGeneral')){
@@ -696,7 +700,7 @@ function read(seq){
     scopeStage='خطوة إضافية'
     if(issues.some(viable)&&ask('extend',null,issues.every(x=>['unknownState','problemSignal'].includes(x.key))?{
       t:'هل تريدون مراجعة عامة للعمل لأن الموضوع لم يتّضح بعد؟',
-      note:'إن اخترتم نعم، نضيف نحو أربعة أسئلة قصيرة عن الأهداف ونقاط القوة وقائمة بموضوعات إضافية. أما أسئلة طريقة العمل الحالية والأثر فتُطرح على الجميع بعد اختيار الموضوعات.',
+      note:'يمكن أن تساعدكم أسئلة الأهداف ونقاط القوة في تحديد ما يشغلكم. ويمكنكم المتابعة من دون اختيار موضوع آخر.',
       a:[['no','لا، لا نريد مراجعة عامة الآن.'],['yes','نعم، نريد مراجعة عامة.']]
     }:{})[0]==='yes')wide()
   }
@@ -716,7 +720,7 @@ function read(seq){
      const currentIssues=can().filter(x=>x.mode==='now')
      const delayed=currentIssues.some(x=>x.delay)
      const effectChoices=Q.effects.a.map(o=>delayed&&o[0]==='delay'?['delay','تأخّر إنجاز عمل آخر أو تقديم خدمة أخرى.']:o)
-     const note=currentIssues.length>1?'اختاروا ما لاحظتموه، دون الحاجة إلى ربط كل أثر بموضوع بعينه.':''
+     const note=currentIssues.length>1?'اختاروا ما لاحظتموه دون ربط كل أثر بموضوع بعينه. لا تحتاجون إلى تكرار ما ذكرتموه.':'إذا كان ما ذكرتموه هو كل ما حدث، اختاروا «لم نلاحظ أثرًا إضافيًا».'
      const eff=ask('effects',null,{a:effectChoices,note})
      for(const x of currentIssues.filter(x=>x.condition==='priority')){
        if(eff.includes('none'))stop(x,'none','حُسم ترتيب الأولويات ولم يظهر أثر إضافي.')
@@ -830,7 +834,7 @@ function describe(x){
    else if(['complaintQ','payStep','buyQ','facilityQ','updatesQ','skillsQ','priorityQ','resultFocus','direction','metricFocus','demandQ','fairArea','externalQ','resourcesQ','retentionQ','measureGoal','evidence','whereIdea','fitQ','partnerQ','absenceQ','fatigue','safetyMix','implementMix','refer'].includes(h.key)||(!isDetail&&labels[0]?.startsWith('لا أستطيع')))facts.push((D.heads[h.key]||def.t)+' · '+labels.join(' '))
    else facts.push(...labels)
  }
- const concise=['roleSignal','ownership','info','tech','track','board','hire','keep','onboard','set_time','set_trust','set_safe','set_change','continuity','approval','privacy','vol','pay','complain','reach','report','performance'].includes(x.key)
+ const concise=['roleSignal','ownership','info','tech','track','board','hire','keep','onboard','confidence','set_time','set_trust','set_safe','set_change','continuity','approval','privacy','vol','pay','complain','reach','report','performance'].includes(x.key)
  const label=concise&&facts.length&&x.tx===I[x.key]?.tx&&x.key!=='pay'?D.heads[I[x.key].q]||x.tx:x.tx
  return {label,facts:uniq(facts.filter(Boolean))}
 }
