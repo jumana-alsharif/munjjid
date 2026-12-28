@@ -357,7 +357,6 @@ function replayUnchanged(hist){
  const previous=before.hist;
  const selected=key=>list=>list.find(h=>h.key===key)?.answer.join();
  const intent=list=>list.some(x=>x.study)?'study':selected('intent')(list);
- const sameIntent=intent(previous)===intent(model.hist);
  const sameEntry=selected('start')(previous)===selected('start')(model.hist);
  if(!sameEntry)return hist;
  while(model.next){
@@ -369,9 +368,14 @@ function replayUnchanged(hist){
    if(h.labels.some((label,j)=>q.a.find(([id])=>id===h.answer[j])?.[1]!==label))break;
    if(prior.reuse&&(!q.previous||q.previous.answer.join()!==prior.answer.join()||(q.previous.text||'')!==prior.text))break;
    if(prior.parked.length&&!q.parkable)break;
+   const sameIntent=intent(previous.slice(0,i))===intent(model.hist);
    const old=original.slice(0,i),same=(a,b)=>JSON.stringify(a.map(comparable))===JSON.stringify(b.map(comparable));
    let reuse=same(hist,old);
-   if(['goals','strength','growth'].includes(q.key))reuse=true;
+   if(['goals','strength','growth','generalMenu'].includes(q.key))reuse=true;
+   if(['intent','unclear'].includes(q.key)){
+     const subjects=list=>list.filter(h=>h.menu||h.key==='unclear');
+     reuse=same(subjects(model.hist),subjects(previous.slice(0,i)));
+   }
    if(q.key==='goalCheck')reuse=selected('goals')(previous)===selected('goals')(model.hist);
    if(q.issue&&!['approver','refer'].includes(q.key)&&sameIntent){
      const belongs=x=>x.id.startsWith(q.issue+'/');

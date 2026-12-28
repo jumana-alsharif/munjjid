@@ -1319,3 +1319,33 @@ test('إضافة خطر فقط لا تعيد سؤال الأثر أو المسؤ
   assert.equal((p.html.match(/أيّ العبارات التالية تصف طريقة العمل/g)||[]).length,1)
   assert.ok(!p.html.includes(data.qs.effects.a.find(([v])=>v==='quality')[1]))
 })
+
+test('تعديل جانب قوة لا يعيد فتح المحاور أو حذف ما أُضيف من الخلاصة',()=>{
+  const p=page()
+  for(const v of ['general','1','1','10','6'])p.answer(v)
+  p.click('expand-summary','hr');p.answer('vol');p.answer('study');p.answer('7')
+  p.click('expand-summary','flow');p.answer('lateTask');p.answer('none')
+  p.click('edit-answer','3');p.answer('2')
+  assert.match(p.html,/خلاصة إجاباتكم/)
+  for(const [id,color] of [['flow','issue'],['hr','risk'],['people','good']]){
+    assert.ok(p.html.includes('axis-card signal-'+color+'" data-action="open-card" data-id="'+id+'"'))
+  }
+  p.click('edit-answer','3');p.answer('10')
+  assert.ok(p.html.includes(data.qs.roles.t))
+  p.answer('7')
+  assert.match(p.html,/خلاصة إجاباتكم/)
+  assert.equal(p.html.split(data.qs.volQ.t).length-1,1)
+})
+
+test('تعديل وصف موقف يحفظ الأسئلة التابعة والمحاور التي أضيفت بعده',()=>{
+  const p=page()
+  for(const v of ['general','1','1','10','6'])p.answer(v)
+  p.click('expand-summary');p.answer('uncertain');p.choose('other')
+  p.type('وصف أول');p.answer();p.answer('study')
+  p.click('expand-summary','hr');p.answer('vol');p.answer('study');p.answer('7')
+  p.click('edit-answer','5');p.type('وصف أوضح');p.answer()
+  assert.match(p.html,/خلاصة إجاباتكم/)
+  assert.ok(!p.html.includes('وصف أول'))
+  assert.ok(p.html.includes('وصف أوضح'))
+  assert.match(p.html,/axis-card signal-risk" data-action="open-card" data-id="hr"/)
+})
