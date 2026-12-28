@@ -214,10 +214,9 @@ const outcomes={
 
 function renderSubject(row){
  const facts=row.facts.map(f=>'<span>'+esc(f)+'</span>').join('');
- const check=row.check?'<p class="check-question"><b>سؤال للتحقّق</b> '+esc(row.check)+'</p>':'';
  const boundary=row.external.length?'<div class="boundary">'+(row.partial?'<b>خارج نطاق التشخيص</b> ':'')+esc(row.external.join(' '))+'</div>':'';
  return '<div class="result-item"><strong>'+esc(row.label)+'</strong>'+
-  (facts?'<div class="facts">'+facts+'</div>':'')+boundary+check+'</div>';
+  (facts?'<div class="facts">'+facts+'</div>':'')+boundary+'</div>';
 }
 
 const Results=globalThis.MunjidResults;
@@ -239,16 +238,17 @@ function cardTitle(card){
  if(card.status!=='unknown'||!row||card.items.some(i=>i.row?.state!==row.state))return Results.statuses[card.status].title;
  return ({later:'مؤجّل',out:'خارج النطاق',none:'لا حاجة الآن',ask:'يحتاج توضيحًا'})[row.state]||'غير محسوم';
 }
-function renderItem(item){
+function renderItem(item,primary,open){
  const {row,risk}=item;
  const combined=risk&&item.flags.includes('issue');
  const labels=item.flags.filter(id=>id!=='risk').map(id=>badge(id,row&&id==='unknown'?(row.state==='review'?'يحتاج تحقّقًا':outcomes[row.state]?.title):null)).join('');
  const riskBadge=badge('risk',risk?.kind==='concern'?'خطر محتمل':'عامل خطر');
- const shown=combined?{...row,facts:row.facts.filter(f=>!risk.signs.includes(f)),check:null}:row;
+ const shown=combined?{...row,facts:row.facts.filter(f=>!risk.signs.includes(f))}:row;
  const detail=shown?renderSubject(shown):'<strong>'+esc(item.label)+'</strong>'+(item.explanation?'<p class="hint">'+esc(item.explanation)+'</p>':'');
  const extra=combined?'<div class="row">'+riskBadge+'</div><div class="facts">'+risk.signs.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>':'';
  const consequence=risk?.consequence?'<p class="risk-note">'+esc(risk.consequence)+'</p>':'';
- const check=combined&&row.check?'<p class="check-question"><b>سؤال للتحقّق</b> '+esc(row.check)+'</p>':'';
+ const checkTitle=primary&&open?'الخطوة التالية':'سؤال للتحقّق';
+ const check=row?.check?'<p class="check-question'+(primary&&!open?' no-print':'')+'"><b>'+checkTitle+'</b> '+esc(row.check)+'</p>':'';
  return '<div class="signal-item"><div class="row">'+(labels||(risk?riskBadge:badge('risk','عامل خطر')))+'</div>'+detail+extra+consequence+check+'</div>';
 }
 function renderBoard(board,model){
@@ -258,7 +258,9 @@ function renderBoard(board,model){
  const counts=active.map(id=>'<div class="stat signal-'+id+'" role="listitem"><b>'+ar(board.counts[id])+'</b><span>'+countLabels[id]+'</span></div>').join('');
  const tiles=board.cards.map(card=>{
    const other=card.flags.slice(1);
-   const secondary=other.length?'<span class="additional-signals" aria-label="'+esc(other.map(id=>statuses[id].title).join('، '))+'">+'+ar(other.length)+'</span>':'';
+   const more=other.map(id=>statuses[id].title).join('، ');
+   const icons=other.map(id=>'<span class="mini-signal signal-'+id+'">'+signalIcon(id)+'</span>').join('');
+   const secondary=other.length?'<span class="additional-signals" role="img" title="'+esc(more)+'" aria-label="وفي المحور أيضًا '+esc(more)+'">'+icons+'</span>':'';
    return '<button type="button" class="axis-card signal-'+card.status+'" data-action="open-card" data-id="'+card.id+
      '" aria-expanded="'+(state.card===card.id)+'" aria-controls="panel-'+card.id+'">'+
      '<span class="tile-top"><strong>'+esc(SHORT[card.id]||card.title)+'</strong><span class="tile-more" aria-hidden="true">‹</span></span>'+
@@ -269,14 +271,14 @@ function renderBoard(board,model){
    const action=available?'<button type="button" class="btn-outline no-print" data-action="expand-summary" data-id="'+card.id+'">إضافة تفاصيل لهذا المحور</button>':'';
    return '<section class="axis-details signal-'+card.status+'" id="panel-'+card.id+'" aria-labelledby="title-'+card.id+'"'+(state.card===card.id?'':' hidden')+'>'+
     '<div class="between"><h3 tabindex="-1" id="title-'+card.id+'">'+esc(card.title)+'</h3><button type="button" class="btn-link no-print" data-action="close-card" data-id="'+card.id+'">إغلاق</button></div>'+
-    card.items.map(renderItem).join('')+action+'</section>';
+    card.items.map(item=>renderItem(item,!!item.row?.check&&item.row.check===board.suggestion?.question,state.card===card.id)).join('')+action+'</section>';
  }).join('');
  const key=Object.keys(statuses).map(id=>'<div>'+badge(id)+'<span>'+esc(statuses[id].definition)+'</span></div>').join('');
  return '<section class="diagnosis-board" aria-label="مؤشّرات المحاور">'+
   (board.cards.length>1?'<div class="stats" role="list" aria-label="عدد المحاور حسب الإشارة الأبرز">'+counts+'</div>':'')+
   '<div class="board-caption"><span>اختاروا محورًا لعرض التفاصيل.</span>'+
   '<button type="button" class="btn-link" data-action="legend" aria-expanded="'+!!state.legend+'" aria-controls="legend">ماذا تعني الألوان؟</button></div>'+
-  '<div class="legend" id="legend"'+(state.legend?'':' hidden')+'>'+key+'<p>يُحسب كل محور مرة واحدة بحسب أبرز إشارة، وتظهر بقيّة الإشارات في تفاصيله. الألوان تصف إجاباتكم ولا تحدّد السبب أو شدّة المشكلة.</p></div>'+
+  '<div class="legend" id="legend"'+(state.legend?'':' hidden')+'>'+key+'<p>يُحسب كل محور مرة واحدة بحسب أبرز إشارة. تعرض الرموز الصغيرة إشارات أخرى في المحور نفسه. الألوان تصف إجاباتكم ولا تحدّد السبب أو شدّة المشكلة.</p></div>'+
   '<div class="board-grid" data-count="'+board.cards.length+'">'+tiles+'</div>'+panels+'</section>';
 }
 function renderSummary(model){
@@ -302,14 +304,16 @@ function renderSummary(model){
  const context=board.context.length?'<details class="context-box"><summary>ملاحظات من إجاباتكم</summary><ul>'+board.context.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul></details>':'';
  const expand=(model.general?model.canAdd:model.canExpand)?'<button type="button" class="btn-outline no-print" data-action="expand-summary">'+
   (model.general?'اختيار محاور للتفصيل':'إضافة مراجعة عامة')+'</button>':'';
+ const showInPanel=start?.fromTopic&&state.card===start.id;
+ const step=showInPanel?(expand?'<div class="more-actions no-print">'+expand+'</div>':''):
+  '<section class="next-step"><h3>الخطوة التالية'+topic+'</h3><p>'+esc(next)+'</p>'+expand+'</section>';
  return '<article class="q-card summary-card">'+
 
   '<h2 class="q-title" id="q-title" tabindex="-1">خلاصة إجاباتكم</h2>'+
   '<p class="result-lead">قراءة أولية من إجاباتكم. لا تُرسل إلى الفريق.</p>'+
   safety+
   (model.hiddenDescription?'<p class="hint">حجبنا الوصف المكتوب عن الخلاصة والطباعة لحماية الخصوصية.</p>':'')+
-  renderBoard(board,model)+effects+context+
-  '<section class="next-step"><h3>الخطوة التالية'+topic+'</h3><p>'+esc(next)+'</p>'+expand+'</section>'+
+  renderBoard(board,model)+effects+context+step+
   '<details class="answers-review"><summary><span>مراجعة الإجابات وتعديلها</span><span class="hint">'+ar(model.hist.length)+' إجابات</span></summary><div class="answers-body"><ol class="answers-list">'+answers+'</ol></div></details>'+
   '<div class="actions no-print"><div class="actions-main"><button type="button" class="btn" data-action="print">طباعة الخلاصة</button><button type="button" class="btn-outline" data-action="back">تعديل آخر إجابة</button></div><div class="actions-secondary"><button type="button" class="btn-link" data-action="restart">إعادة البدء</button><a class="btn-link" href="index.html#services">العودة إلى الخدمات</a></div></div>'+
   '<p class="hint no-print">لن تُحفظ الإجابات عند إغلاق الصفحة أو تحديثها. تشمل الطباعة تفاصيل جميع المحاور. راجعوها قبل المشاركة.</p>'+

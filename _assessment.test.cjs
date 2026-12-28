@@ -1349,3 +1349,18 @@ test('تعديل وصف موقف يحفظ الأسئلة التابعة والم
   assert.ok(p.html.includes('وصف أوضح'))
   assert.match(p.html,/axis-card signal-risk" data-action="open-card" data-id="hr"/)
 })
+
+test('تظهر الإشارات الأخرى بمعناها، وينتقل سؤال البداية إلى المحور المفتوح مرة واحدة',()=>{
+  const p=page()
+  for(const v of ['general','1','1'])p.answer(v)
+  p.click('all-strengths');p.answer();p.answer('6')
+  p.click('expand-summary','flow');p.choose('lateTask');p.click('continue-study');p.answer('none')
+  assert.match(p.html,/aria-label="وفي المحور أيضًا يسير جيدًا"/)
+  assert.match(p.html,/mini-signal signal-good/)
+  p.click('open-card','flow')
+  assert.equal(p.html.split(data.checks.lateTask).length-1,1)
+  assert.match(p.html,/الخطوة التالية/)
+  p.click('close-card','flow')
+  assert.match(p.html,/class="next-step"/)
+  assert.match(p.html,/class="check-question no-print"/)
+})

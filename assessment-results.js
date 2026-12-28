@@ -127,7 +127,7 @@ function suggestion(cards){
  for(const status of ['issue','risk','improve']){
    const choices=cards.filter(c=>c.status===status).flatMap(card=>
      card.items.filter(item=>item.flags[0]===status).map(item=>({
-       id:card.id,question:item.row?.check||item.prompt,aspect:item.aspect
+       id:card.id,question:item.row?.check||item.prompt,aspect:item.aspect,fromTopic:!!item.row
      })).filter(item=>item.question));
    const first=choices.find(item=>!item.aspect)||choices[0];
    if(first)return first;
@@ -154,9 +154,10 @@ function build(model,summary=globalThis.MunjidFlow.summary(model)){
  }
  const strengths=summary.strengths;
  if(strengths){
+   const stated=model.hist.some(h=>h.key==='strength'&&h.answer.includes('none'));
    for(const flag of ['good','improve','unknown']){
      for(const {cat,label} of strengths[flag]){
-       const explanation=flag==='improve'?'تركتم هذا الجانب دون علامة في سؤال نقاط القوة.':undefined;
+       const explanation=flag==='improve'&&!stated?'تركتم هذا الجانب دون علامة في سؤال نقاط القوة.':undefined;
        add(cat,[flag],{label,explanation,aspect:true,prompt:flag==='improve'?prompts[cat]:undefined});
      }
    }

@@ -180,7 +180,11 @@ html:has(.choice-bar){scroll-padding-bottom:100px}
 .tile-status .status-badge{padding:4px 8px;border-radius:8px;background:var(--tint-tone)}
 .tile-more{flex:none;font:25px/1 sans-serif;direction:ltr;color:var(--tone)}
 .axis-card[aria-expanded=true] .tile-more{transform:rotate(-90deg)}
-.additional-signals{font-size:12px;font-weight:600;line-height:1.5;color:var(--muted);direction:ltr}
+.additional-signals{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.mini-signal{display:grid;place-items:center;border-radius:50%;background:var(--tint-tone);color:var(--tone);width:24px;height:24px}
+.mini-signal .signal-icon{width:15px;height:15px}
+.more-actions{margin-top:14px}
+.more-actions .btn-outline{font-size:14px}
 .axis-details{margin-top:14px;padding:16px 20px;border:1px solid var(--line);border-inline-start:4px solid var(--tone);border-radius:18px;background:var(--bg)}
 .axis-details>.between{align-items:center}
 .axis-details h3{font-size:19px;scroll-margin-top:26px}
@@ -223,6 +227,8 @@ html:has(.choice-bar){scroll-padding-bottom:100px}
  .tile-more{font-size:21px}
  .tile-status .status-badge{padding:3px 5px;font-size:12px}
  .status-badge .signal-icon{width:16px;height:16px}
+ .mini-signal{width:19px;height:19px}
+ .mini-signal .signal-icon{width:13px;height:13px}
  .stats{gap:4px}
  .stat{flex-direction:column;padding:6px 2px;gap:0;font-size:12px}
  .stat b{font-size:19px}
