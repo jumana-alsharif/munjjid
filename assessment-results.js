@@ -53,11 +53,9 @@ function indications(x){
  if(key==='risk'||key==='extra'&&x.mode==='risk'){
    return answer('risk','1','2','3','4','5')?['risk']:['unknown'];
  }
- if(key==='extra')return x.mode==='improve'?['improve']:['unknown'];
+ if(key==='extra'&&x.mode==='improve')return ['improve'];
  if(key==='retentionRisk'&&answer('retentionQ','4'))return ['unknown'];
  if(key==='approval'&&answer('refer','1','5','6'))return ['unknown'];
- if(key==='cost'&&x.answers.some(h=>h.key==='costQ'&&h.answer.length===1&&h.answer[0]==='volume'))return ['unknown'];
- if(key==='delegate')return ['risk'];
  if(key==='external')return answer('externalQ','1','2','3')?['improve']:['unknown'];
  if(key==='priority'&&x.condition==='priority'&&x.state==='ask')return ['unknown'];
  if(key==='fit'&&answer('fitQ','5'))return ['unknown'];

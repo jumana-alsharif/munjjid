@@ -621,7 +621,7 @@ test('يختلف سؤال متابعة الأهداف ونقاط القوة إن
 })
 
 test('القلق بشأن الثقة لا يصبح تقريرًا بأن الثقة تراجعت', () => {
-  for(const [option,actual] of [['1',true],['2',true],['3',false]]){
+  for(const [option,actual] of [['1',true],['2',false],['3',false],['4',false]]){
     const result=visit(...focus('confidence'),study,['confidence/trustQ',option],...finish)
     assert.equal(result.next?.key,actual?'effects':undefined)
     assert.doesNotMatch(result.summary.listed[0].label,/تراجع ثقة/)
@@ -1085,7 +1085,7 @@ test('مجهول الإحالة وارتفاع الإجمالي مع حجم ال
     const issue=area(boardFor(...approval,['approval/refer',answer]),'flow')
     assert.equal(issue.status,'unknown')
   }
-  const cost=area(boardFor(...focus('cost'),['cost/scope','study'],['cost/costQ','volume'],...finish,noEffects),'money')
+  const cost=area(boardFor(...focus('cost'),['cost/scope','study'],['cost/costQ','volume'],...finish),'money')
   assert.equal(cost.status,'unknown')
   assert.match(cost.items[0].row.check,/الطلب الواحد/)
   const effort=area(boardFor(...focus('cost'),['cost/scope','study'],['cost/costQ',['volume','effort']],...finish,noEffects,['roles','6']),'money')
@@ -1197,4 +1197,39 @@ test('لا يضاف نص سابق عند إعادة الاستخدام إلا ب
   p.click('continue-study');p.choose('5');p.type(phrase);p.answer()
   assert.match(p.html,/استخدام الإجابة والوصف/)
   assert.ok(p.html.includes(phrase))
+})
+
+test('لا نسأل عن أثر إضافي عند الاستطلاع أو الوقاية أو غياب وصف صعوبة',()=>{
+  for(const [topic,questions,status] of [
+    ['vol',[study,['vol/volQ','9']],'unknown'],
+    ['vol',[study,['vol/volQ','8',{text:'جانب نود فهمه'}]],'unknown'],
+    ['confidence',[study,['confidence/trustQ','2']],'risk'],
+    ['uncertain',[['unclear','other',{text:'موقف محايد'}],['problemSignal/scope','study']],'unknown'],
+    ['delegate',[study],'risk'],
+    ['external',[['external/scope','study'],['external/externalQ','3']],'improve'],
+    ['external',[['external/scope','study'],['external/externalQ','4']],'unknown'],
+    ['privacy',[['privacy/scope','study'],['privacy/privacyQ','2']],'unknown'],
+    ['cost',[['cost/scope','study'],['cost/costQ','volume']],'unknown']
+  ]){
+    const {model,summary}=visit(...focus(topic),...questions,...finish)
+    assert.equal(model.done,true,topic+' '+model.next?.key)
+    assert.equal(results.build(model).cards[0].status,status,topic)
+    if(topic==='privacy')assert.ok(summary.safety.length)
+  }
+})
+
+test('المشكلة المصرّح بها تظلّ ظاهرة وحدها أو مع الخطر، ولا نستنتجها من عبارة عامة',()=>{
+  const extra=[...focus('extra'),['extra/scope','study']]
+  assert.match(visit(...extra).next.a[0][1],/صعوبة|مشكلة/)
+  const named=boardFor(...extra,['extra/otherKind','1',{text:'تعذّر إتمام المراجعة'}],...finish,noEffects)
+  assert.equal(named.cards[0].status,'issue')
+  assert.equal(boardFor(...extra,['extra/otherKind','4'],...finish).cards[0].status,'unknown')
+  const together=visit(...focus('vol','confidence','delegate'),study,['vol/volQ','9'],['confidence/trustQ',['1','3']],...finish,noEffects)
+  assert.equal(together.model.hist.filter(h=>h.key==='effects').length,1)
+  const board=results.build(together.model)
+  assert.deepEqual(area(board,'client').flags,['issue','risk'])
+  assert.equal(area(board,'admin').status,'risk')
+  assert.equal(area(board,'hr').status,'unknown')
+  const actual=visit(...focus('vol'),study,['vol/volQ',['4','7','8']],...finish)
+  assert.equal(actual.next.key,'effects')
 })

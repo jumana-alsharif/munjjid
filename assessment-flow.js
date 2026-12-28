@@ -299,7 +299,9 @@ function read(seq){
     const a=only('privacyQ')
     if(a==='3')return askMore('نستوضح المطلوب فقط، دون تفاصيل الحادثة.')
     t(36)
-    x.mode=a==='1'?'risk':'now'
+    // The same answer covers a confirmed incident and a suspicion.
+    // Keep the protection alert, without requesting details or presuming harm.
+    x.mode=a==='1'?'improve':'explore'
     n(a==='1'?'نراجع إجراءات الحفظ والمشاركة.':'نراجع إجراءات الإبلاغ والتصعيد، دون معالجة الحادثة.')
   }
   function useRes(x,a){
@@ -435,7 +437,7 @@ function read(seq){
     break
    case 'vol':
     a=q('volQ')
-    if(intersects(a,'1','2','3','4','5','6','schedule'))v(36)
+    if(intersects(a,'1','2','3','4','5','6','schedule')){x.mode='now';v(36)}
     if(intersects(a,'3','4'))v(26)
     if(a.includes('6'))n('إتمام الفرصة وعدم العودة يختلف عن الانقطاع خلالها.')
     if(a.includes('7')){if(!x.verify.length)noteRisk();n('نراجع احتمال عدم التغطية بما يلائم التطوّع.');v(41)}
@@ -465,10 +467,9 @@ function read(seq){
    case 'confidence':
     a=q('trustQ')
     if(a.includes('1')){t(37);x.mode='now'}
-    else if(a.includes('2'))x.mode='now'
-    else if(a.includes('3'))noteRisk()
-    if(a.includes('2')){v(37);n('تغيّر التعامل وحده لا يثبت فقدان الثقة.')}
-    if(a.includes('3')){if(!intersects(a,'1','2'))noteRisk();v(37)}
+    else if(intersects(a,'2','3'))noteRisk()
+    if(intersects(a,'2','3'))v(37)
+    if(a.includes('2'))n('تغيّر التعامل وحده لا يثبت فقدان الثقة.')
     if(!x.main.length&&!x.verify.length)askMore('نستوضح ما أثار القلق.')
     break
    case 'pay':
@@ -508,6 +509,7 @@ function read(seq){
     break
    case 'cost':
     a=q('costQ')
+    if(a.length===1&&a[0]==='volume')x.mode='explore'
     x.extraEffort=a.includes('effort')
     if(intersects(a,'material','redo','effort'))t(36)
     else if(intersects(a,'rate','volume')){v(36);n('نراجع ما تغيّر في العمل قبل نسبة الزيادة إلى خلل داخلي. تحليل الربحية للمختص المالي.')}
@@ -765,9 +767,9 @@ function read(seq){
     // A separately reported situation remains independent, even if its cause is unclear.
     const initial=issues.find(x=>x.key==='unknownState'&&x.state==='ask'&&(!x.scope||x.scope==='study'))
     if(initial&&can().some(x=>x!==initial))issues.splice(issues.indexOf(initial),1)
-    if(can().some(x=>x.mode==='now')){
+    const currentIssues=can().filter(x=>x.mode==='now')
+    if(currentIssues.length){
      scopeStage='الأثر العام'
-     const currentIssues=can().filter(x=>x.mode==='now')
      const delayed=currentIssues.some(x=>x.delay)
      const cost=currentIssues.find(x=>x.key==='cost')
      const missed=currentIssues.some(x=>x.key==='miss')||hist.some(h=>h.key==='goals'&&intersects(h.answer,'2','3'))

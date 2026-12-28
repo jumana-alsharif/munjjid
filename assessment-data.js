@@ -8,7 +8,7 @@ const inventory = {
   "variance": {"cat":"res","tx":"يتفاوت مستوى الأداء من مرّة إلى أخرى أو بين الفرق والفروع.","axis":13,"tools":[36],"check":[31]},
   "direction": {"cat":"admin","tx":"نختلف على توجّه المنظمة.","axis":1,"tools":[],"q":"direction","check":[43]},
   "priority": {"cat":"admin","tx":"تتزاحم الأولويات ولا نعرف ما الذي نقدّمه أو نؤجّله.","axis":1,"tools":[],"q":"priorityQ"},
-  "delegate": {"cat":"admin","tx":"تعود القرارات إلى شخص واحد بعينه.","axis":4,"tools":[26],"check":[27]},
+  "delegate": {"mode":"risk","cat":"admin","tx":"تعود القرارات إلى شخص واحد بعينه.","axis":4,"tools":[26],"check":[27]},
   "decisions": {"cat":"admin","tx":"نُقرّر ما سنفعله، لكن التنفيذ يتعثّر.","axis":4,"tools":[36],"check":[26]},
   "meet": {"cat":"admin","tx":"تطول اجتماعاتنا أو ننتهي منها دون قرارات واضحة.","axis":4,"tools":[],"q":"monthly","check":[35]},
   "board": {"cat":"admin","tx":"نواجه صعوبة في تنظيم العمل بين مجلس الإدارة والإدارة التنفيذية.","axis":2,"tools":[],"q":"board","boundary":"الرأي النظامي في صلاحيات المجلس"},
@@ -36,7 +36,7 @@ const inventory = {
   "onboard": {"cat":"hr","tx":"نواجه صعوبة في تهيئة الموظّفين الجدد لبدء عملهم.","axis":6,"tools":[],"q":"startQ","check":[42]},
   "keep": {"cat":"hr","tx":"نواجه صعوبة في الاحتفاظ بالموظّفين.","axis":6,"tools":[],"q":"keepQ"},
   "skills": {"cat":"hr","tx":"بعد التوظيف، ظهرت حاجة إلى مهارات لا يتقنها بعض الموظّفين بعد.","axis":6,"tools":[],"q":"skillsQ"},
-  "vol": {"cat":"hr","tx":"نريد فهم ما يواجهه المتطوّعون من التسجيل إلى إكمال المشاركة والعودة.","axis":7,"tools":[],"q":"volQ"},
+  "vol": {"mode":"explore","cat":"hr","tx":"نريد فهم ما يواجهه المتطوّعون من التسجيل إلى إكمال المشاركة والعودة.","axis":7,"tools":[],"q":"volQ"},
   "capacity": {"cat":"hr","tx":"نتوقّع زيادة في العمل ونخشى ألّا يكفي وقت الفريق.","axis":6,"tools":[41],"mode":"risk","check":[34]},
   "retentionRisk": {"cat":"hr","tx":"نخشى أن يغادرنا موظّفون نحتاج إلى بقائهم.","axis":6,"tools":[],"mode":"risk","q":"retentionQ","check":[40,21]},
   "demand": {"cat":"client","tx":"قلّت الطلبات الجديدة أو المبيعات.","axis":16,"tools":[],"q":"demandQ","boundary":"دراسة السوق أو تنفيذ حملة تسويقية"},
@@ -63,14 +63,14 @@ const inventory = {
   "compliance": {"cat":"data","tx":"لا نعرف إلى مَن نُبلّغ عن مخالفة محتملة أو تعارض مصالح.","axis":3,"tools":[26,36],"protect":2,"boundary":"التحقيق في البلاغ أو الحكم النظامي","askScope":true},
   "ideas": {"cat":"future","tx":"لدينا أفكار للتحسين، لكننا لا نصل إلى مرحلة تجربتها.","axis":24,"tools":[],"q":"whereIdea","mode":"improve"},
   "continuity": {"cat":"future","tx":"استمرار العمل عند غياب أحد أو انقطاع مورد أساسي.","axis":26,"tools":[],"q":"continuityQ","mode":"explore"},
-  "external": {"cat":"future","tx":"تغيّرت ظروف خارجية أو متطلّبات تؤثّر في عملنا.","axis":25,"tools":[],"q":"externalQ","boundary":"الرأي النظامي أو دراسة السوق","check":[44]},
+  "external": {"mode":"improve","cat":"future","tx":"تغيّرت ظروف خارجية أو متطلّبات تؤثّر في عملنا.","axis":25,"tools":[],"q":"externalQ","boundary":"الرأي النظامي أو دراسة السوق","check":[44]},
   "risk": {"cat":"future","tx":"نخشى أن يتعثّر العمل مستقبلًا.","axis":26,"tools":[],"q":"risk","mode":"risk"},
   "extra": {"cat":"misc","tx":"هناك موضوع آخر أو خطر محتمل نريد فهمه.","axis":0,"tools":[],"q":"otherKind","mode":"explore","askScope":true},
   "uncertain": {"cat":"misc","tx":"يصعب علينا تحديد ما يشغلنا.","axis":0,"tools":[],"mode":"explore"},
   "workCrowd": {"cat":"misc","tx":"تتراكم أعمال لا يتّسع لها الوقت.","axis":8,"tools":[],"q":"timeReason","hidden":true},
   "broadLeave": {"cat":"misc","tx":"توقّف عمل عند غياب من يتولّاه.","axis":26,"tools":[],"q":"absenceQ","hidden":true,"delay":false},
   "unknownState": {"cat":"misc","tx":"لم يتّضح بعد موضع الصعوبة.","axis":0,"tools":[],"hidden":true,"mode":"explore"},
-  "problemSignal": {"cat":"misc","tx":"لاحظنا موقفًا آخر في العمل.","axis":0,"tools":[],"askScope":true,"hidden":true},
+  "problemSignal": {"mode":"explore","cat":"misc","tx":"لاحظنا موقفًا آخر في العمل.","axis":0,"tools":[],"askScope":true,"hidden":true},
   "repeatComplaints": {"tx":"تتكرّر الشكاوى بشأن الخدمة.","cat":"client","hidden":true,"axis":14,"tools":[37],"check":[36]},
   "wrongOrder": {"tx":"يتسلّم بعض العملاء أو المستفيدين طلبات ناقصة أو مختلفة عمّا طلبوه.","cat":"client","axis":14,"tools":[36,37]}
 };
@@ -211,7 +211,7 @@ const qs = {
     ["6","لا نستطيع التحديد."]
   ]},
   "otherKind": {"key":"otherKind","t":"ما أقرب وصف لما يشغلكم؟","multi":false,"solo":[],"a":[
-    ["1","موقف لاحظناه في العمل."],
+    ["1","صعوبة واجهناها في العمل."],
     ["2","خطر نخشى حدوثه."],
     ["3","جانب نرغب في تحسينه."],
     ["4","لا نستطيع التحديد."]
