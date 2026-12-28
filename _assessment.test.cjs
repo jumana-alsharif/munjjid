@@ -616,3 +616,69 @@ test('لا يجبر سؤال القياس الزائر على الاختيار �
     assert.equal(outside.summary.listed[0].external.length,2)
   }
 })
+
+test('تتضمن الخلاصة سؤال تحقق عمليًا مرتبطًا بما وصفه الزائر دون تشخيص السبب', () => {
+  const vol=visit(...focus('vol'),study,['vol/volQ',['5','6','schedule']],...finish,noEffects)
+  const first=vol.summary.listed[0]
+  assert.match(first.check,/الدعوة|المشاركة/)
+  assert.match(first.check,/الموعد|المواعيد/)
+  const visitOrder=visit(...focus('reach'),['reach/scope','study'],['reach/reachQ','3'],...finish,noEffects)
+  assert.match(visitOrder.summary.listed[0].check,/آخر خطوة/)
+  const late=visit(...focus('pay'),['pay/scope','study'],['pay/payQ','1'],['pay/payStep','1'],['pay/waitQ','7'])
+  assert.match(late.summary.listed[0].check,/الموافقة|الاعتماد/)
+  const future=visit(...focus('continuity'),study,['continuity/continuityQ','3'],...finish)
+  assert.match(future.summary.listed[0].check,/غياب|غاب/)
+  assert.ok(!future.model.hist.some(h=>h.key==='effects'))
+})
+
+test('يُقترح التحقق للموضوع المختار فقط، مع فصل المؤجل والخارجي والمحسوم', () => {
+  const {summary}=visit(['start','focus'],['menu',['priority','measure','miss','vol'],{parked:['miss']}],study,
+    ['priority/priorityQ','4'],['measure/evidence','3'],['vol/volQ','6'],...finish,noEffects)
+  assert.deepEqual(summary.listed.filter(r=>r.check).map(r=>r.key),['vol'])
+  for(const row of summary.listed.filter(r=>r.key!=='vol'))assert.ok(!row.check)
+  const p=page()
+  for(const step of ['focus','tech','external'])p.answer(step)
+  assert.doesNotMatch(p.html,/اطلبوا الخدمة|سؤال للتحقّق|لقاء استيضاح|حجز/)
+  assert.match(p.html,/طباعة الخلاصة/)
+})
+
+test('لا يتضاعف اسم المجال أو يختفي الوصف الحر عند تفريق المواقف المختارة', () => {
+  const p=page()
+  for(const v of ['focus','complain','study','1','no','6','none'])p.answer(v)
+  const summary=p.html.split('class="answers-review"')[0]
+  assert.doesNotMatch(summary,/الشكاوى · في تسجيل/)
+  assert.match(summary,/سؤال للتحقّق/)
+  for(const [topic,base,other] of [['set_time','schedule','timeOther'],['set_change','grow','changeOther'],['set_trust','drive','trustOther']]){
+    const vars=topic==='set_change'?focus(topic):[...focus(topic),study]
+    const supplied='مثال فريد على حالة مختلفة'
+    const entry=visit(...vars,[topic+'/'+topic,[base,other],{text:supplied}])
+    const specific=entry.summary.listed.find(r=>r.key===topic+'.'+other)
+    assert.ok(specific.facts.includes(supplied),topic)
+    assert.ok(!entry.summary.listed.find(r=>r.key===topic+'.'+base).facts.includes(supplied))
+  }
+})
+
+test('عند التأجيل من سؤال لاحق لا تُعرض الإجابة السابقة للاستخدام في موضوع مستقل', () => {
+  const {next}=visit(...focus('continuity','boss'),study,['continuity/continuityQ','1'],['continuity/absenceQ',[],{defer:true}])
+  assert.equal(next.key,'absenceQ')
+  assert.ok(!next.previous)
+})
+
+test('اقتراحات الخلاصة لا تعتمد على أسماء أشخاص أو أداة أو ثمن وتوجد لكل مدخل مباشر', () => {
+  for(const [topic] of data.qs.menu.a){
+    let history=flow.submit(flow.submit([],['focus']),[topic])
+    for(let step=0;step<24;step++){
+      const {next}=flow.read(history)
+      if(!next)break
+      const value=({intent:'study',scope:'study',extend:'no',growth:'6',effects:'none',roles:'6'})[next.key]||next.a[0][0]
+      history=flow.submit(history,[value])
+    }
+    const model=flow.read(history)
+    assert.ok(model.done,topic)
+    for(const row of flow.summary(model).listed){
+      if(!['review','ask'].includes(row.state)){assert.ok(!row.check);continue}
+      assert.match(row.check,/؟$/,topic)
+      assert.doesNotMatch(row.check,/سبب المشكلة هو|نوصي|بالتأكيد|سعر|اسم الموظف|تفاصيل الحادثة|رقم الهوية|أداة التشخيص/,topic)
+    }
+  }
+})

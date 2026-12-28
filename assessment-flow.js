@@ -553,6 +553,7 @@ function read(seq){
      const label=Q[base.q].a.find(o=>o[0]===id)[1]
      const z=item(x.key+'.'+id,label)
      z.source=x.key;z.axis=x.axis
+     if(id.endsWith('Other'))z.wording=x.answers.find(h=>h.key===base.q)?.text
      const r=reviewGroup([id],more)
      z.mode=r.actual||id==='silence'?'now':['plan','prep'].includes(id)?'risk':'improve'
      z.growthKnown=id==='grow';z.delay=r.delay
@@ -809,6 +810,64 @@ function decision(x,v={}){
  }
  return ['review','الخطوة التالية هي أن يراجع فريق مُنجد ما يمكن فحصه ويقدّر العمل المطلوب.']
 }
+function checkFor(x){
+ const topic=x.source||x.key
+ const answered=(key,...options)=>x.answers.some(h=>h.key===key&&intersects(h.answer,...options))
+ const part=id=>x.source?x.key===topic+'.'+id:answered(topic,id)
+ if(x.scope==='maybe'||x.scope==='unknown')return 'هل يظل فهم طريقة العمل مفيدًا لكم إذا تولّت جهة أخرى التنفيذ أو الفحص المتخصّص؟'
+ if(['unknownState','problemSignal','wideUnknown'].includes(topic))
+   return 'فكّروا في آخر مرة سار فيها العمل على غير المتوقع. ما الذي كنتم تنتظرونه وما الذي حدث؟'
+ if(topic==='vol'){
+   if(answered('volQ','schedule'))return 'متى يصل إشعار تغيير الموعد، وهل يتيح للمتطوّعين تأكيد المشاركة أو الاعتذار؟'
+   if(answered('volQ','7')&&x.mode==='risk')return 'كم متطوّعًا تحتاج كل فترة مقبلة وكم منهم أكّد المشاركة؟'
+   if(answered('volQ','6')&&!answered('volQ','5'))return 'بعد إتمام الفرصة، كيف تصل الدعوة التالية للمتطوّعين وكيف تعرفون من يرغب في العودة؟'
+ }
+ if(topic==='reach'&&answered('reachQ','1')&&!answered('reachQ','2','3'))return 'كيف تعرفون أن خبر الخدمة وصل إلى الفئة التي تريدون خدمتها؟'
+ if(topic==='pay'&&answered('payStep','1'))return 'متى اكتمل طلب السداد، ومتى وصل إلى صاحب الموافقة مقارنة بموعد الاستحقاق؟'
+ if(topic==='fund'&&answered('fundQ','5'))return 'أيّ الأنشطة تحتاج إلى قرار مبكر إذا تأخّر تجديد التمويل؟'
+ if(topic==='approval'){
+   if(answered('waitQ','1'))return 'أين يمكن لصاحب الطلب معرفة مَن يملك صلاحية اعتماده؟'
+   if(answered('refer','1'))return 'هل كان الطلب يحتاج إلى قرار قبل عودة المسؤول؟'
+   if(answered('waitQ','2'))return 'كيف ينتقل الطلب إلى مَن يملك صلاحية الاعتماد عند غياب المسؤول؟'
+ }
+ if(topic==='info'&&!answered('infoQ','4')){
+   if(answered('infoQ','5'))return 'هل استُخدم التعريف والفترة والمصدر نفسه عند حساب الرقم في التقريرين؟'
+   return 'ما المعلومة المطلوبة، وأين يتوقع الفريق أن يجدها عند الحاجة؟'
+ }
+ if(topic==='continuity'){
+   if(answered('continuityQ','1','3','4'))return 'عند غياب مَن يتولّى المهمة، هل يستطيع شخص آخر إتمامها في الوقت المطلوب؟'
+   if(answered('continuityQ','2'))return D.checks.handoff
+   if(answered('continuityQ','5'))return 'إذا توقّف النظام، فما الخطوة التي يحتاج الفريق إلى طريقة بديلة لإنجازها؟'
+   if(answered('continuityQ','6'))return 'إذا تعذّر التوريد، فما العمل الذي سيتأثّر أولًا ومتى؟'
+ }
+ if(topic==='set_time'){
+   if(part('schedule')||part('balance'))return 'متى يعرف الفريق جدول العمل ومتى يصله إشعار بأيّ تغيير؟'
+   if(part('uneven'))return 'ما المهام المتراكمة، وكيف يتوزّع وقت تنفيذها بين أفراد الفريق؟'
+   if(part('tired'))return 'كيف تتوزّع فترات العمل والراحة خلال يوم معتاد؟'
+   if(answered('timeReason','colleague','wait'))return 'ما الخطوة التي تنتظرونها، ومتى يستطيع الفريق استئناف العمل؟'
+ }
+ if(topic==='set_trust'){
+   if(part('fair'))return 'هل يعرف الفريق القاعدة التي تُطبّق على المواقف المتشابهة وكيف تُشرح الاستثناءات؟'
+   if(part('drive'))return 'في أيّ أنواع العمل أو الأوقات يلاحظ الفريق تغيّر الحماس؟'
+   if(part('late'))return 'عند ملاحظة مشكلة، كم خطوة تمرّ بها قبل أن تصل إلى الجهة المعنيّة؟'
+ }
+ if(topic==='set_safe'&&part('prep'))return 'هل يعرف كل دور ما هو مطلوب منه في خطة الطوارئ المعتمدة؟'
+ if(topic==='set_safe'&&part('follow'))return 'ما الخطوة التي يصعب على الفريق تطبيقها ضمن إجراءات السلامة المعتمدة؟'
+ if(topic==='set_change'){
+   if(part('measure'))return D.checks.measure
+   if(part('stuck'))return 'أيّ خطوة اختلفت بين الطريقة القديمة والجديدة، وماذا يحدث عند تنفيذها الآن؟'
+   if(part('grow'))return D.checks.grew
+   if(part('expand'))return 'ما الذي يعمل جيدًا اليوم وتريدون الحفاظ عليه عند التوسّع؟'
+   if(part('plan'))return 'ما الذي سيحتاجه الفريق قبل أن يجرّب الطريقة الجديدة لأول مرة؟'
+ }
+ if(topic==='retentionRisk'&&answered('retentionQ','2'))return 'ما الذي تعرفونه من ملاحظات الفريق عن ظروف البقاء، وما الذي ما زال غير واضح؟'
+ if(topic==='risk'&&answered('risk','1','2'))return D.checks.continuity
+ if(topic==='risk'&&answered('risk','3'))return D.checks.capacity
+ if(topic==='risk'&&answered('risk','4'))return D.checks.external
+ if(topic==='extra'&&answered('otherKind','2'))return D.checks.risk
+ if(topic==='extra'&&answered('otherKind','3'))return 'ما التغيير الذي تودّون رؤيته وكيف ستعرفون أن العمل تحسّن؟'
+ return D.checks[topic]
+}
 function describe(x){
  let facts=[]
  const skip=['scope']
@@ -817,7 +876,6 @@ function describe(x){
    if(skip.includes(h.key))continue
    if(h.text&&h.text!==x.wording)facts.push(h.text)
    const def=Q[h.key]
-   const label=b=>h.labels[b]
    const isDetail=['roles','roleDetail','volQ','skillsQ','resultFocus','metricFocus','startQ','hiringQ','keepQ','set_time','set_trust','set_safe','set_change','systemQ','trustQ','infoQ','continuityQ','handoffQ','reportQ','complaintQ','timeReason','reachQ','direction','fairArea','gapQ','resourcesQ','demandQ','monthly','rollout','risk'].includes(h.key)
    let labels=h.labels.filter(t=>t!==x.tx)
    if(h.text){const ids=[...(otherOptions[h.key]||[])];if(h.key==='effects')ids.push('other');if(h.key==='otherKind')ids.push('1','2','3','4');labels=h.labels.filter((t,i)=>t!==x.tx&&!ids.includes(h.answer[i]))}
@@ -827,11 +885,9 @@ function describe(x){
    }else if(h.key==='privacyQ'){
     facts.push(({'1':'نريد الوقاية من فقدان المعلومات أو كشفها.','2':'وقعت حادثة تتعلّق بالمعلومات أو نشتبه في وقوعها.','3':'لم نحدّد بعد طبيعة القلق بشأن المعلومات.'})[h.answer[0]])
    }else if(h.key==='approver'&&h.answer[0]==='1')facts.push('كان هناك بديل مخوّل يستطيع اعتماد الطلب في الوقت المطلوب.')
-   else if(h.key==='handoffQ'&&x.tx===I.track.tx)facts.push(...labels)
-   else if(['trustQ','keepQ'].includes(h.key)&&x.tx===h.labels[0])facts.push(...labels)
+   else if(h.key==='complaintQ'||h.key==='handoffQ')facts.push(...labels)
    else if(h.key==='waitQ'&&h.answer[0]==='1')facts.push('لم نعرف من يملك صلاحية الموافقة.')
-   else if(h.key==='scope')continue
-   else if(['complaintQ','payStep','buyQ','facilityQ','updatesQ','skillsQ','priorityQ','resultFocus','direction','metricFocus','demandQ','fairArea','externalQ','resourcesQ','retentionQ','measureGoal','evidence','whereIdea','fitQ','partnerQ','absenceQ','fatigue','safetyMix','implementMix','refer'].includes(h.key)||(!isDetail&&labels[0]?.startsWith('لا أستطيع')))facts.push((D.heads[h.key]||def.t)+' · '+labels.join(' '))
+   else if(['payStep','buyQ','facilityQ','updatesQ','skillsQ','priorityQ','resultFocus','direction','metricFocus','demandQ','fairArea','externalQ','resourcesQ','retentionQ','measureGoal','evidence','whereIdea','fitQ','partnerQ','absenceQ','fatigue','safetyMix','implementMix','refer'].includes(h.key)||(!isDetail&&labels[0]?.startsWith('لا أستطيع')))facts.push((D.heads[h.key]||def.t)+' · '+labels.join(' '))
    else facts.push(...labels)
  }
  const concise=['roleSignal','ownership','info','tech','track','board','hire','keep','onboard','confidence','set_time','set_trust','set_safe','set_change','continuity','approval','privacy','vol','pay','complain','reach','report','performance'].includes(x.key)
@@ -839,7 +895,7 @@ function describe(x){
  return {label,facts:uniq(facts.filter(Boolean))}
 }
 function summary(m,team={}){
- const status={},listed=[]
+ const status={},listed=[],checks=new Set()
  for(const x of m.issues){
   const [key,body]=decision(x,team[x.key]||{})
   const {label,facts}=describe(x)
@@ -848,13 +904,17 @@ function summary(m,team={}){
   const statusKey=key==='price'?key+body:key
   if(!status[statusKey])status[statusKey]={key,body:message,subjects:[]}
   const row={key:x.key,label,facts,partial:x.partial,external:uniq(x.outside),state:key,internal:x.state}
+  if(key==='review'||key==='ask'){
+    const check=checkFor(x)
+    if(check&&!checks.has(check)){row.check=check;checks.add(check)}
+  }
   status[statusKey].subjects.push(row)
   listed.push(row)
  }
  const group=Object.values(status)
  const notes=(m.goals||[]).map(y=>y.title+' · '+y.label)
  const growthNo=Q.growth.a.find(o=>o[0]==='6')?.[1],growthUnknown=Q.growth.a.find(o=>o[0]==='7')?.[1]
- if(m.context.length&&!m.context.includes(growthNo))notes.push(...m.context.map(v=>v===growthUnknown?'لم يُحدَّد بعد ما يصف طريقة العمل الحالية.':v))
+ if(m.context.length&&!m.context.includes(growthNo))notes.push(...m.context.map(v=>v===growthUnknown?'لم نتمكّن من وصف طريقة العمل الحالية.':v))
  const intro=group.length?'':m.goalObservation||m.openContext?
    'لم تختاروا موضوعًا لمراجعته. تظهر ملاحظاتكم أدناه، ويمكنكم تعديل اختياراتكم إذا أردتم التوسّع في أحدها.':
    'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'

@@ -136,18 +136,19 @@ function renderQuestion(model){
 
 // The public page has no team decision, booking or pricing step.
 const outcomes={
- review:{title:'موضوعات تستحق المراجعة',step:'يمكن لفريق مُنجد مراجعة هذه الموضوعات معكم لتحديد مدى ملاءمة التشخيص.'},
- ask:{title:'ما يحتاج إلى توضيح',step:'قد يفيدكم لقاء استيضاح مجاني قصير (جلسة لفهم المطلوب) مع فريق مُنجد لتحديد ما تحتاجونه ومدى ملاءمة الخدمة.'},
- out:{title:'خارج نطاق التشخيص',step:'يمكنكم الاستعانة بمختصّ عند الحاجة في الجوانب الخارجة عن نطاق التشخيص.'},
- later:{title:'مؤجّل باختياركم',step:'لم نقيّم هذه الموضوعات. يمكنكم تعديل اختياراتكم من «مراجعة الإجابات وتعديلها» أدناه للعودة إليها.'},
+ review:{title:'موضوعات تستحق المراجعة',step:'اختاروا سؤالًا واحدًا وناقشوه مع مَن يشارككم العمل. إذا احتجتم مساعدة، يمكن لفريق مُنجد مراجعة مدى ملاءمة الخدمة معكم.'},
+ ask:{title:'ما يحتاج إلى توضيح',step:'إذا لم يتّضح المطلوب بعد، قد يفيدكم لقاء استيضاح مجاني قصير مع فريق مُنجد.'},
+ out:{title:'خارج نطاق التشخيص',step:'يمكنكم الاستعانة بجهة متخصّصة في هذا الجانب عند الحاجة.'},
+ later:{title:'مؤجّل باختياركم',step:'لم نقيّم المؤجّل. للعودة إليه، افتحوا «مراجعة الإجابات وتعديلها» وعدّلوا الاختيار الذي أجّلتموه.'},
  none:{title:'لا تظهر حاجة الآن',step:'لا تشير هذه الواقعة وحدها إلى حاجة لتشخيص أعمق.'}
 };
 
 function renderSubject(row){
  const facts=row.facts.map(f=>'<span>'+esc(f)+'</span>').join('');
+ const check=row.check?'<p class="check-question"><b>سؤال للتحقّق</b> '+esc(row.check)+'</p>':'';
  const boundary=row.external.length?'<div class="boundary">'+(row.partial?'<b>خارج نطاق التشخيص</b> ':'')+esc(row.external.join(' '))+'</div>':'';
  return '<div class="result-item"><strong>'+esc(row.label)+'</strong>'+
-  (facts?'<div class="facts">'+facts+'</div>':'')+boundary+'</div>';
+  (facts?'<div class="facts">'+facts+'</div>':'')+boundary+check+'</div>';
 }
 
 function renderSummary(model){
@@ -158,7 +159,7 @@ function renderSummary(model){
   return '<section class="result-group"><h3>'+esc(outcomes[key].title)+'</h3>'+
    group.subjects.map(renderSubject).join('')+'</section>';
  }).join('');
- const nextSteps=groups.map(key=>'<p>'+esc(outcomes[key].step)+'</p>').join('');
+ const nextSteps=groups.filter(key=>key!=='out'||groups.length===1).map(key=>'<p>'+esc(outcomes[key].step)+'</p>').join('');
  const answers=model.hist.map((h,i)=>{
   let ans=!h.answer.length?'أجّلتم هذا الموضوع':h.labels.join('، ');
   let extra='';
@@ -177,14 +178,14 @@ function renderSummary(model){
  return '<article class="q-card">'+
   '<div class="q-top"><span class="eyebrow">التشخيص المجاني</span><span class="q-step">الخلاصة</span></div>'+
   '<h2 class="q-title" id="q-title" tabindex="-1">خلاصة إجاباتكم</h2>'+
-  '<p class="result-lead">هذه قراءة أولية لما ذكرتموه، وليست تشخيصًا نهائيًا. لا تُرسل إجاباتكم إلى الفريق من هذه الصفحة.</p>'+
+  '<p class="result-lead">هذه قراءة أولية لما ذكرتموه. لا تحدّد سبب المشكلة ولا تُرسل إجاباتكم إلى الفريق.</p>'+
   safety+
   (model.hiddenDescription?'<p class="hint">حجبنا الوصف المكتوب عن الخلاصة والطباعة لحماية الخصوصية.</p>':'')+
   '<div class="result-section">'+main+'</div>'+
   (extras.length?'<div class="result-extras">'+extras.join('')+'</div>':'')+
   (nextSteps?'<section class="next-step"><h3>الخطوة التالية</h3>'+nextSteps+'</section>':'')+
   '<details class="answers-review"><summary><span>مراجعة الإجابات وتعديلها</span><span class="hint">عدد الخطوات '+ar(model.hist.length)+'</span></summary><div class="answers-body"><ol class="answers-list">'+(answers||'<li>لا توجد إجابات.</li>')+'</ol></div></details>'+
-  '<div class="summary-cta no-print"><p>هذه الخلاصة ذاتية ولا تُرسل إلينا. إن أردتم عرضها على فريق مُنجد ومتابعة ما ظهر، اطبعوها أو احفظوها قبل مغادرة الصفحة (لا تُحفظ الإجابات بعد إعادة التحميل)، ثم اطلبوا الخدمة من صفحة الخدمات.</p><a class="btn" href="index.html#services">العودة إلى صفحة الخدمات</a></div>'+
+  '<div class="summary-cta no-print"><p>لن تُحفظ الإجابات بعد إغلاق الصفحة أو إعادة تحميلها. للاحتفاظ بالخلاصة، اختاروا «طباعة الخلاصة» ثم احفظوها كملف إن أتاح جهازكم ذلك. راجعوا محتواها قبل مشاركتها.</p><a class="btn" href="index.html#services">العودة إلى صفحة الخدمات</a></div>'+
   '<div class="actions no-print"><div class="actions-main"><button type="button" class="btn-outline" data-action="back">تعديل آخر إجابة</button></div><div class="actions-secondary"><button type="button" class="btn-outline" data-action="print">طباعة الخلاصة</button><button type="button" class="btn-link" data-action="restart">إعادة البدء</button></div></div>'+
  '</article>';
 }
