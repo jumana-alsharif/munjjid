@@ -3,6 +3,8 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 require('./assessment-data.js')
 require('./assessment-flow.js')
+require('./assessment-results.js')
+const results=globalThis.MunjidResults
 const flow = globalThis.MunjidFlow
 const data = globalThis.ASSESSMENT_DATA
 
@@ -22,7 +24,8 @@ function visit(...steps) {
 
 const focus = (...ids) => [['start', 'focus'], ['menu', ids]]
 const study = ['intent', 'study']
-const finish = [['extend', 'no'], ['growth', '6']]
+const withOverview = (...ids) => [['start','focus'],['menu',ids,{expand:true}]]
+const finish = [['growth', '6']]
 const noEffects = ['effects', 'none']
 
 test('حماية الوصف تبدأ قبل أول سؤال مهما كان ترتيب اختيار الموضوع الحساس', () => {
@@ -46,18 +49,29 @@ function page() {
     app.innerHTML=app.innerHTML.replace(/(<div id="topic-results">)[\s\S]*?(<!-- end-topic-results -->)/,(_,open,end)=>open+html+end)
   }}
   const document = {
+    querySelector:()=>null,
     getElementById: id => id === 'app' ? app : id==='topic-results'?resultList:null,
     addEventListener: (name, handle) => { handlers[name] = handle }
   }
-  const context = { ASSESSMENT_DATA: data, MunjidFlow: flow, document, requestAnimationFrame() {} }
+  const context = { ASSESSMENT_DATA: data, MunjidFlow: flow, MunjidResults:results, document, requestAnimationFrame() {} }
   const code = require('node:fs').readFileSync(require.resolve('./assessment-ui.js'), 'utf8')
   require('node:vm').runInNewContext(code, context)
   function click(action, id) {
+    if(['remove-topic','toggle-park'].includes(action)&&app.innerHTML.includes('id="picked-topics" hidden'))click('review-selection')
     assert.ok(app.innerHTML.includes('data-action="'+action+'"'+(id!=null?' data-id="'+id+'"':'')), action+' '+(id||''))
     handlers.click({target:{closest:()=>({dataset:{action,id}})},preventDefault(){}})
   }
   const choose = id => click('toggle-opt',id)
+  const axis = id => click('toggle-axis',id)
   function answer(...ids) {
+    if(app.innerHTML.includes('data-action="toggle-axis"')&&ids.some(id=>data.inventory[id]?.cat!=='misc')){
+      const cats=[...new Set(ids.map(id=>data.inventory[id].cat).filter(cat=>cat!=='misc'))]
+      ids.filter(id=>data.inventory[id].cat==='misc').forEach(choose)
+      cats.forEach(axis)
+      click('submit')
+      for(const cat of cats)answer(...ids.filter(id=>data.inventory[id].cat===cat))
+      return
+    }
     ids.forEach(choose)
     assert.ok(!app.innerHTML.includes('data-action="submit" disabled'))
     click('submit')
@@ -70,14 +84,15 @@ function page() {
     assert.ok(app.innerHTML.includes('id="topic-search"'))
     handlers.input({target:{id:'topic-search', value}})
   }
-  return { get html(){return app.innerHTML}, click, choose, answer, type, search }
+  return { get html(){return app.innerHTML}, click, axis, choose, answer, type, search }
 }
 
 test('يمكن إلغاء التأجيل عندما يبقى موضوع واحد بعد إزالة الاختيار الآخر', () => {
   for (const start of ['focus','general']) {
     const p = page()
     p.answer(start)
-    if (start === 'general') {p.answer('1');p.answer('1');p.answer('8')}
+    if (start === 'general') {p.answer('1');p.answer('1');p.answer('7');p.answer('6');p.click('expand-summary')}
+    p.axis('res');p.answer()
     p.choose('miss');p.choose('decline');p.click('toggle-park','miss')
     p.choose('decline')
     p.click('toggle-park','miss')
@@ -94,7 +109,7 @@ test('الرجوع بعد التأجيل يعيد المسودة دون إدخا
   p.click('back')
   assert.ok(p.html.includes('data-id="1" aria-pressed="true"'))
   assert.ok(p.html.includes('وصف &lt;مؤجل&gt;'))
-  p.click('defer');p.answer('2');p.answer('no');p.answer('6');p.answer('none')
+  p.click('defer');p.answer('2');p.answer('6');p.answer('none')
   assert.ok(p.html.includes('مؤجّل باختياركم'))
   assert.ok(!p.html.includes('وصف &lt;مؤجل&gt;'))
 })
@@ -202,7 +217,7 @@ test('لمن يصعب عليه تحديد المشكلة تأجيل موقف م�
   ui.click('toggle-park','missing');ui.answer()
   ui.click('back')
   assert.ok(ui.html.includes('class="park-chip parked"'))
-  ui.answer();ui.answer('study');ui.answer('no');ui.answer('6');ui.answer('none');ui.answer('6')
+  ui.answer();ui.answer('study');ui.answer('6');ui.answer('none');ui.answer('6')
   assert.ok(ui.html.includes('مؤجّل باختياركم'))
   assert.ok(!ui.html.includes('missing'))
 })
@@ -252,26 +267,37 @@ test('يمكن اعتماد إجابة سابقة بوضوح أو اختيار �
   assert.deepEqual(different.model.hist.at(-2).answer,['1','3'])
 })
 
-test('المجالات تعطي أمثلة قبل فتحها، ولا يقرأ الزائر الخيارات المنفردة مرتين', () => {
+test('تُعرض تسعة محاور مختصرة دون إظهار موضوعاتها أو تجميعها في صفحة طويلة', () => {
   const p=page()
-  p.answer('general');p.answer('1');p.answer('1');p.answer('7')
+  p.answer('focus')
   for(const [id,,example] of data.cats){
-    if (id!=='res') assert.ok(p.html.includes(example),id)
+    assert.ok(p.html.includes(example),id)
+    assert.ok(p.html.includes('data-action="toggle-axis" data-id="'+id+'"'))
   }
-  for(const value of ['nothing','uncertain','unsureGeneral']){
-    const label=data.qs.generalMenu.a.find(([id])=>id===value)[1]
-    assert.equal(p.html.split(label).length-1,1)
-  }
+  assert.doesNotMatch(p.html,/menu-group|data-id="miss"|data-id="approval"/)
+  p.axis('res');p.axis('flow');p.answer()
+  assert.ok(p.html.includes('المحور ١ من ٢'))
+  assert.equal((p.html.match(/data-action="toggle-opt"/g)||[]).length,4)
+  assert.doesNotMatch(p.html,/data-id="approval"/)
+  p.answer('miss')
+  assert.match(p.html,/المحور ٢ من ٢/)
+  assert.doesNotMatch(p.html,/data-action="toggle-opt" data-id="miss"/)
+  p.choose('approval');p.click('back')
+  assert.match(p.html,/data-id="miss" aria-pressed="true"/)
+  p.answer()
+  assert.match(p.html,/data-id="approval" aria-pressed="true"/)
+  p.answer()
+  assert.match(p.html,/نوع المساعدة/)
 })
 
 test('التراجع عن جواب منفرد يعيد الاختيارات المتعددة وتأجيلها', () => {
   const p=page()
-  p.answer('focus');p.choose('miss');p.choose('decline');p.click('toggle-park','decline')
+  p.answer('focus');p.axis('res');p.answer();p.choose('miss');p.choose('decline');p.click('toggle-park','decline');p.click('back')
   p.choose('uncertain')
   assert.ok(!p.html.includes('class="park-chip parked"'))
   p.click('undo-choice')
   assert.ok(p.html.includes('class="park-chip parked"'))
-  p.answer();p.answer('study')
+  p.answer();p.answer();p.answer('study')
   assert.ok(p.html.includes('لم نحقّق النتائج'))
 })
 
@@ -300,7 +326,7 @@ test('في موضوع واحد لا تتحدث الخيارات عن موضوع�
 test('تظهر للزائر خلاصة الملاحظات والأثر والخطوة التالية فقط دون أسماء أدوات أو تسعير', () => {
   const p=page()
   p.answer('focus');p.answer('approval','delivery');p.answer('study');p.answer('2')
-  p.answer('no');p.answer('6');p.answer('quality');p.answer('6')
+  p.answer('6');p.answer('quality');p.answer('6')
   assert.ok(p.html.includes('خلاصة إجاباتكم'))
   for(const label of Object.values(data.labels)) assert.ok(!p.html.includes(label),label)
   assert.ok(p.html.includes('الخطوة التالية'))
@@ -326,21 +352,22 @@ test('الخلاصة تذكر نوع المساعدة الخارجية أو سب
 
 test('عند عدم تحقيق الأهداف لا تعرض المراجعة طمأنة مطلقة ولا تضيف فحصًا لم يُطلب', () => {
   const p=page()
-  for(const v of ['general','3','1','7','nothing','6'])p.answer(v)
+  for(const v of ['general','3','1','7','6'])p.answer(v)
   assert.ok(p.html.includes('لم نحقّقها.'))
-  assert.ok(p.html.includes('لم تختاروا موضوعًا لمراجعته'))
+  assert.match(p.html,/المعلومات|لم يُقيّم|لم تقيّموا/)
   assert.ok(!p.html.includes('لم تظهر مؤشرات واضحة'))
-  const {summary}=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength','8'],
+  const {summary}=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength','7',{expand:true}],
     ['generalMenu','protectTrust'],study,['growth','6'])
   assert.deepEqual(summary.listed.map(x=>x.key),['protectTrust'])
   const clear=page()
-  for(const v of ['general','1','1','2','nothing','6'])clear.answer(v)
+  for(const v of ['general','1','1'])clear.answer(v)
+  clear.click('all-strengths');clear.answer();clear.answer('6')
   assert.ok(clear.html.includes('لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق'))
 })
 
 test('يمكن تعديل إجابة من الخلاصة أو إلغاء التعديل، ولا تبقى نتيجة المسار السابق', () => {
   const p=page()
-  for(const v of ['focus','approval','study','2','no','6','none','1','4'])p.answer(v)
+  for(const v of ['focus','approval','study','2','6','none','1','4'])p.answer(v)
   const original=p.html
   assert.ok(original.includes('لا تظهر حاجة الآن'))
   p.click('edit-answer','3')
@@ -350,8 +377,8 @@ test('يمكن تعديل إجابة من الخلاصة أو إلغاء الت�
   p.click('edit-answer','3');p.answer()
   assert.equal(p.html,original)
   p.click('edit-answer','3');p.answer('4')
-  assert.ok(p.html.includes(data.qs.extend.t))
-  for(const v of ['no','6','none','6'])p.answer(v)
+  assert.ok(p.html.includes(data.qs.effects.t))
+  for(const v of ['none','6'])p.answer(v)
   assert.ok(p.html.includes('خلاصة إجاباتكم'))
   assert.ok(!p.html.includes('كان صاحب القرار غائبًا'))
   assert.ok(!p.html.includes('أُحيل في الوقت المناسب'))
@@ -359,7 +386,7 @@ test('يمكن تعديل إجابة من الخلاصة أو إلغاء الت�
 
 test('تظهر الملاحظات ثم الأثر العام ثم خطوة واحدة حتى عند تعدّد الموضوعات', () => {
   const p=page()
-  for(const step of ['focus',['delivery','ownership'],'study','5','no','6','quality'])p.answer(...[step].flat())
+  for(const step of ['focus',['delivery','ownership'],'study','5','6','quality'])p.answer(...[step].flat())
   const summary=p.html.split('class="answers-review"')[0]
   const impact=summary.indexOf('تراجعت جودة العمل')
   assert.ok(impact>summary.indexOf('من يملك صلاحية اتخاذ القرار'))
@@ -370,7 +397,7 @@ test('تظهر الملاحظات ثم الأثر العام ثم خطوة وا�
 test('متابعة من القائمة مباشرة أو مراجعة ما تم اختياره وتأجيله دون تكرار زر المتابعة', () => {
   const p=page()
   p.answer('focus')
-  p.choose('miss');p.choose('decline');p.choose('measure')
+  p.axis('res');p.answer();p.choose('miss');p.choose('decline');p.choose('measure')
   p.click('toggle-park','measure')
   assert.ok(p.html.includes('data-action="review-selection"'))
   assert.ok(p.html.includes('للمراجعة الآن ٢'))
@@ -381,11 +408,13 @@ test('متابعة من القائمة مباشرة أو مراجعة ما تم 
 
 test('يمكن الرجوع من سؤال قيد التعديل ثم إلغاء التعديل والعودة إلى الخلاصة نفسها', () => {
   const p=page()
-  for(const v of ['focus','miss','study','1','no','6','none'])p.answer(v)
+  for(const v of ['focus','miss','study','1','6','none'])p.answer(v)
   const original=p.html
   p.click('edit-answer','2')
   assert.ok(p.html.includes(data.qs.intent.t))
   assert.ok(p.html.includes('data-action="back"'))
+  p.click('back')
+  assert.match(p.html,/نتائج العمل/)
   p.click('back')
   assert.ok(p.html.includes(data.qs.menu.t))
   assert.ok(p.html.includes('data-action="cancel-edit"'))
@@ -396,11 +425,11 @@ test('يمكن الرجوع من سؤال قيد التعديل ثم إلغاء 
 test('يمكن تعديل إجابة موضوع مؤجّل من الخلاصة ثم إلغاء التعديل', () => {
   const p=page()
   p.answer('focus')
-  p.choose('extra');p.choose('miss');p.click('submit')
+  p.answer('extra','miss')
   p.answer('study')
   p.answer('2')
   p.click('defer')
-  for(const v of ['1','no','6','none'])p.answer(v)
+  for(const v of ['1','6','none'])p.answer(v)
   const original=p.html
   assert.ok(original.includes('أجّلتم هذا الموضوع'))
   p.click('edit-answer','4')
@@ -416,7 +445,7 @@ test('الخيارات التي تعني «أمرًا آخر» تفتح وصفً
   assert.ok(p.html.includes('وضّحوا باختصار ما تقصدونه (اختياري)'))
   p.type('ننتظر توقيع المدير')
   p.click('submit')
-  for(const v of ['no','6','none'])p.answer(v)
+  for(const v of ['6','none'])p.answer(v)
   assert.ok(p.html.includes('خلاصة إجاباتكم'))
   assert.ok(p.html.includes('ننتظر توقيع المدير'))
   const {summary}=visit(...focus('approval'),study,['approval/waitQ','5',{text:'ننتظر توقيع المدير'}],...finish,noEffects)
@@ -433,34 +462,31 @@ test('ازدحام صاحب القرار لا يفتح سؤال غياب الب�
   assert.equal(plain.next.key,'approver')
 })
 
-test('سؤال توسيع المراجعة يتغيّر إذا لم يتحدد موضوع بعد', () => {
-  const vague=visit(['start','focus'],['menu','uncertain'],['unclear','unknown'],['intent','study'])
-  assert.equal(vague.next.key,'extend')
-  assert.match(vague.next.t,/مراجعة عامة للعمل/)
-  assert.equal(vague.next.a.find(([k])=>k==='no')[1],'لا، لا نريد مراجعة عامة الآن.')
-  const {summary}=visit(['start','focus'],['menu','uncertain'],['unclear','unknown'],['intent','study'],['extend','no'],['growth','7'])
-  assert.equal(summary.listed.find(x=>x.key==='unknownState').label,'لم يتّضح بعد موضع الصعوبة.')
-  const normal=visit(...focus('miss'),['intent','study'],['miss/resultFocus','1'])
-  assert.match(normal.next.t,/إضافة مراجعة عامة/)
-  assert.equal(normal.next.a.find(([k])=>k==='no')[1],'لا، هذه هي الموضوعات التي نريد مراجعتها فقط.')
+test('يمكن إنهاء الاختيار دون سؤال إضافي عن توسيع المراجعة',()=>{
+  const first=[...focus('uncertain'),['unclear','unknown'],study]
+  const basic=visit(...first,['growth','7'])
+  assert.equal(basic.summary.listed[0].label,'لم يتّضح بعد موضع الصعوبة.')
+  assert.equal(basic.model.canExpand,true)
+  assert.equal(visit(...focus('miss'),study,['miss/resultFocus','1']).next.key,'growth')
+  assert.equal(visit(...withOverview('miss'),study,['miss/resultFocus','1']).next.key,'goalCheck')
 })
 
 test('إجابة «لا نستطيع تحديد الصعوبة» في التهيئة تبقى بحاجة إلى توضيح', () => {
-  const {model,summary}=visit(...focus('onboard'),study,['onboard/startQ','7'],['extend','no'],['growth','6'],['effects','none'])
+  const {model,summary}=visit(...focus('onboard'),study,['onboard/startQ','7'],['growth','6'],['effects','none'])
   assert.equal(model.done,true)
   assert.equal(summary.listed.find(x=>x.key==='onboard').state,'ask')
 })
 
 test('نقاط القوة تفصل بين العناصر ولا تجعل المسؤوليات قوة تلقائيًا', () => {
-  const {summary}=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength',['2','10']],['generalMenu','nothing'],['growth','6'])
+  const {summary}=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength',['2','10']],['growth','6'])
   assert.deepEqual(summary.positive,['تعاون الفريق.','وضوح المسؤوليات.'])
-  const only=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength','2'],['generalMenu','nothing'],['growth','6'])
+  const only=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength','2'],['growth','6'])
   assert.deepEqual(only.summary.positive,['تعاون الفريق.'])
 })
 
 test('يُحجب وصف نقطة القوة مع الموضوع الحساس اللاحق دون حذف الخيارات الأخرى أو الأصل عند الرجوع', () => {
   const marker='نص لنقطة قوة خاصة'
-  const general=[['start','general'],['goals','1'],['goalCheck','1'],['strength',['2','6'],{text:marker}]]
+  const general=[['start','general'],['goals','1'],['goalCheck','1'],['strength',['2','6'],{text:marker,expand:true}]]
   for (const [id,rest] of [
     ['privacy',[['privacy/scope','study'],['privacy/privacyQ','1']]],
     ['compliance',[['compliance/scope','study']]],
@@ -477,7 +503,8 @@ test('يُحجب وصف نقطة القوة مع الموضوع الحساس ا�
   const p=page()
   for(const v of ['general','1','1'])p.answer(v)
   p.choose('2');p.choose('6');p.type(marker);p.answer()
-  for(const v of ['privacy','study','1','6'])p.answer(v)
+  p.answer('6');p.click('expand-summary','data')
+  for(const v of ['privacy','study','1'])p.answer(v)
   assert.match(p.html,/حجبنا الوصف/)
   assert.ok(!p.html.includes(marker))
   p.click('edit-answer','3')
@@ -587,8 +614,8 @@ test('يختلف سؤال متابعة الأهداف ونقاط القوة إن
   assert.equal(noGoals.next.key,'strength')
   assert.ok(!flow.valid(noGoals.next,['1']))
   assert.ok(!flow.valid(visit(...general,['goals','3'],['goalCheck','3']).next,['1']))
-  assert.ok(flow.valid(visit(...general,['goals','1'],['goalCheck','1']).next,['1']))
-  const context=visit(...general,['goals','5'],['goalCheck','1'],['strength','2'],['generalMenu','nothing'],['growth','6'])
+  assert.ok(!flow.valid(visit(...general,['goals','1'],['goalCheck','1']).next,['1']))
+  const context=visit(...general,['goals','5'],['goalCheck','1'],['strength','2'],['growth','6'])
   assert.ok(context.summary.context.some(c=>c.includes('متابعة التقدّم')))
   assert.doesNotMatch(context.summary.intro,/لا حاجة|لم تظهر مؤشر/)
 })
@@ -615,7 +642,7 @@ test('لا يجبر سؤال القياس الزائر على الاختيار �
       assert.equal(row.external.length,2)
       assert.ok(row.partial)
       assert.ok(model.issues[0].main.includes(43))
-      assert.equal(model.next.key,'extend')
+      assert.equal(model.next.key,'growth')
     }
     const outside=visit(...path,[key,external])
     assert.ok(outside.model.done)
@@ -651,7 +678,7 @@ test('يُقترح التحقق للموضوع المختار فقط، مع فص
 
 test('لا يتضاعف اسم المجال أو يختفي الوصف الحر عند تفريق المواقف المختارة', () => {
   const p=page()
-  for(const v of ['focus','complain','study','1','no','6','none'])p.answer(v)
+  for(const v of ['focus','complain','study','1','6','none'])p.answer(v)
   const summary=p.html.split('class="answers-review"')[0]
   assert.doesNotMatch(summary,/الشكاوى · في تسجيل/)
   assert.match(summary,/سؤال للتحقّق/)
@@ -677,7 +704,7 @@ test('اقتراحات الخلاصة لا تعتمد على أسماء أشخا
     for(let step=0;step<24;step++){
       const {next}=flow.read(history)
       if(!next)break
-      const value=({intent:'study',scope:'study',extend:'no',growth:'6',effects:'none',roles:'6'})[next.key]||next.a[0][0]
+      const value=({intent:'study',scope:'study',growth:'6',effects:'none',roles:'6'})[next.key]||next.a[0][0]
       history=flow.submit(history,[value])
     }
     const model=flow.read(history)
@@ -694,20 +721,20 @@ test('تتاح نظرة عامة دون افتعال مشكلة أو تشخيص 
   const open=visit(['start','general'],['goals','5'])
   assert.ok(open.next.a.some(([,label])=>label.includes('اليومي')))
   const before=visit(['start','general'],['goals','5'],['goalCheck','daily'],['strength','2'])
-  assert.match(before.next.a.find(([id])=>id==='nothing')[1],/نكتفي/)
-  const {model,summary}=visit(['start','general'],['goals','5'],['goalCheck','daily'],['strength','2'],['generalMenu','nothing'],['growth','6'])
+  assert.equal(before.next.key,'growth')
+  const {model,summary}=visit(['start','general'],['goals','5'],['goalCheck','daily'],['strength','2'],['growth','6'])
   assert.ok(model.done)
   assert.deepEqual(summary.listed,[])
   assert.match(summary.context.join(' '),/اليومي/)
   assert.doesNotMatch(summary.intro,/تشخيص أعمق|حاجة|لقاء/)
-  const limited=visit(['start','general'],['goals','4'],['goalCheck','4'],['strength','7'],['generalMenu','nothing'],['growth','7'])
+  const limited=visit(['start','general'],['goals','4'],['goalCheck','4'],['strength','7'],['growth','7'])
   assert.ok(limited.model.done)
   assert.equal(limited.summary.listed.length,0)
   assert.match(limited.summary.intro,/المعلومات/)
 })
 
 test('ترتبط مراجعة التطوع بعدم العودة وتغيّر الموعد معًا دون افتراض أنه السبب', () => {
-  const {summary,next}=visit(...focus('vol'),study,['vol/volQ',['6','schedule']],['extend','no'])
+  const {summary,next}=visit(...focus('vol'),study,['vol/volQ',['6','schedule']])
   assert.match(next.note,/عمومًا/)
   assert.match(summary.listed[0].check,/الدعوة|العودة/)
   assert.match(summary.listed[0].check,/الموعد|المواعيد/)
@@ -728,7 +755,7 @@ test('الخيارات الستة للإحالة لا تحوّل تأخّر ال
 
 test('الرجوع أثناء التعديل ثم تغيير إجابة أسبق لا يستعيد موضوعات أُزيلت', () => {
   const p=page()
-  for(const v of ['focus','miss','study','2','no','6','none'])p.answer(v)
+  for(const v of ['focus','miss','study','2','6','none'])p.answer(v)
   p.click('edit-answer','2');p.click('back')
   p.choose('miss');p.answer('decline');p.answer('study')
   assert.ok(p.html.includes(data.qs.resultFocus.t))
@@ -754,7 +781,7 @@ test('البحث في الموضوعات يفهم كلمات الزائر ويج
     assert.deepEqual(flow.findTopics(data.qs[key],' '),[])
     assert.deepEqual(flow.findTopics(data.qs[key],'ززننرر'),[])
   }
-  const {next}=visit(...focus('approval'),study,['approval/waitQ','7'],['extend','yes'],['goals','1'],['goalCheck','1'],['strength','7'])
+  const {next}=visit(...withOverview('approval'),study,['approval/waitQ','7'],['goals','1'],['goalCheck','1'],['strength','7',{expand:true}])
   assert.equal(next.key,'generalMenu')
   assert.ok(!flow.findTopics(next,'موافقة').some(m=>m.id==='approval'))
 })
@@ -777,7 +804,7 @@ test('يمكن البحث والتحديد من أكثر من مجال ومرا�
   p.click('clear-search')
   assert.ok(p.html.includes('class="park-chip parked"'))
   p.answer()
-  for(const v of ['study','7','no','6'])p.answer(v)
+  for(const v of ['study','7','6'])p.answer(v)
   assert.match(p.html,/خلاصة إجاباتكم/)
   assert.doesNotMatch(p.html,/غيرموجود/)
   assert.match(p.html,/مؤجّل باختياركم/)
@@ -785,7 +812,7 @@ test('يمكن البحث والتحديد من أكثر من مجال ومرا�
 
 test('يمكن إزالة اختيار واحد من قائمة المراجعة دون المساس ببقية الاختيارات', () => {
   const p=page()
-  p.answer('focus');p.choose('vol');p.choose('miss')
+  p.answer('focus');p.axis('hr');p.axis('res');p.answer();p.answer('vol');p.choose('miss')
   p.click('toggle-park','miss')
   p.click('remove-topic','vol')
   assert.ok(p.html.includes('data-action="submit" disabled'))
@@ -793,6 +820,7 @@ test('يمكن إزالة اختيار واحد من قائمة المراجعة
   p.answer();p.answer('study')
   assert.ok(p.html.includes(data.qs.resultFocus.t))
   p.click('back');p.click('back')
+  p.click('back')
   assert.ok(p.html.includes('data-id="vol" aria-pressed="false"'))
 })
 
@@ -872,35 +900,35 @@ test('يتعلّق سؤال المسؤولية بالموقف الموصوف ت�
 
 test('إذا اتّضح الموضوع بعد بداية غير محدّدة لا تبقى الحيرة موضوعًا ثانيًا', () => {
   const first=[...focus('uncertain'),['unclear','unknown'],study]
-  const growth=visit(...first,['extend','no'],['growth',['8','3']],noEffects)
+  const growth=visit(...first,['growth',['8','3']],noEffects)
   assert.deepEqual(growth.summary.listed.map(x=>x.key),['grew'])
   assert.deepEqual(growth.summary.context,[data.qs.growth.a.find(([id])=>id==='8')[1]])
   assert.equal(growth.model.hist.find(h=>h.key==='unclear').answer[0],'unknown')
-  const general=[...first,['extend','yes'],['goals','2'],['goalCheck','1'],['strength','2']]
+  const general=[...withOverview('uncertain'),['unclear','unknown'],study,['goals','2'],['goalCheck','1'],['strength','2',{expand:true}]]
   assert.doesNotMatch(visit(...general).next.t,/آخر/)
   const specific=visit(...general,['generalMenu','variance'],['growth','6'],noEffects)
   assert.deepEqual(specific.summary.listed.map(x=>x.key),['variance'])
-  const unsure=visit(...general,['generalMenu','unsureGeneral'],['growth','7'])
+  const unsure=visit(...general.slice(0,-1),['strength','7'],['growth','7'])
   assert.deepEqual(unsure.summary.listed.map(x=>x.key),['unknownState'])
   assert.equal(visit(...first,...finish).summary.listed[0].key,'unknownState')
 })
 
 test('نقص المعلومات في المراجعة العامة لا يضيف مشكلة ولا ينفيها',()=>{
-  const first=[['start','general'],['goals','4'],['goalCheck','4'],['strength','7'],['generalMenu','unsureGeneral']]
+  const first=[['start','general'],['goals','4'],['goalCheck','4'],['strength','7']]
   const only=visit(...first,['growth','7'])
   assert.deepEqual(only.summary.listed,[])
   assert.match(only.summary.intro,/المعلومات/)
   assert.doesNotMatch(only.summary.intro,/نظرة عامة|حاجة|لقاء/)
   const clear=visit(...first,['growth','4'],noEffects)
   assert.deepEqual(clear.summary.listed.map(x=>x.key),['grew'])
-  const extended=visit(...focus('variance'),study,['extend','yes'],...first.slice(1),['growth','6'],noEffects)
+  const extended=visit(...withOverview('variance'),study,...first.slice(1),['growth','6'],noEffects)
   assert.deepEqual(extended.summary.listed.map(x=>x.key),['variance'])
 })
 
 test('الموقف الآخر يبقى مستقلًا إذا تبعته ملاحظة عن النمو أو المسؤوليات، مع حجب المؤجل والحساس',()=>{
   const v='وصف حالة مستقلة'
   const first=[...focus('uncertain'),['unclear','other',{text:v}],['problemSignal/scope','study']]
-  const separate=visit(...first,['extend','no'],['growth','3'],['effects','effort'],['roles','3'])
+  const separate=visit(...first,['growth','3'],['effects','effort'],['roles','3'])
   assert.deepEqual(separate.summary.listed.map(x=>x.key),['problemSignal','grew','roleSignal'])
   assert.deepEqual(separate.summary.listed[0].facts,[v])
   assert.ok(!separate.summary.listed.slice(1).some(x=>x.facts.includes(v)))
@@ -908,7 +936,118 @@ test('الموقف الآخر يبقى مستقلًا إذا تبعته ملاح
   assert.ok(!JSON.stringify([parked.model,parked.summary]).includes(v))
   const delayed=visit(...focus('uncertain'),['unclear',['other','lateTask'],{text:v}],['intent','mixed'],['problemSignal/scope',[],{defer:true}],['lateTask/scope','study'],...finish,noEffects,['roles','6'])
   assert.ok(!JSON.stringify([delayed.model,delayed.summary]).includes(v))
-  const safe=visit(...first,['extend','yes'],['goals','2'],['goalCheck','2'],['strength','2'],['generalMenu','compliance'])
+  const safe=visit(...withOverview('uncertain'),...first.slice(2),['goals','2'],['goalCheck','2'],['strength','2',{expand:true}],['generalMenu','compliance'])
   assert.ok(!JSON.stringify([safe.model,safe.summary]).includes(v))
   assert.ok(safe.model.hiddenDescription)
+})
+
+const boardFor=(...steps)=>{
+  const {model,summary}=visit(...steps)
+  assert.ok(model.done,model.next?.id)
+  return results.build(model,summary)
+}
+const generalStart=[['start','general'],['goals','1'],['goalCheck','1']]
+const area=(board,id)=>board.cards.find(c=>c.id===id)
+
+test('المراجعة العامة تتجاوز سؤال المشكلات وتحوّل الجوانب المتروكة إلى فرص فقط',()=>{
+  const quick=visit(...generalStart,['strength',['2','10'],{skipped:['5']}],['growth','6'])
+  assert.deepEqual(quick.model.hist.map(x=>x.key),['start','goals','goalCheck','strength','growth'])
+  assert.equal(quick.model.issues.length,0)
+  const board=results.build(quick.model,quick.summary)
+  assert.equal(board.cards.length,9)
+  assert.equal(board.counts.issue+board.counts.risk,0)
+  assert.equal(area(board,'money').status,'unknown')
+  assert.equal(area(board,'people').status,'good')
+  assert.equal(area(board,'hr').status,'improve')
+  assert.equal(area(board,'flow').status,'good')
+  assert.equal(board.counts.improve,6)
+  const blank=boardFor(...generalStart,['strength','7'],['growth','6'])
+  assert.equal(blank.counts.improve,0)
+  const all=boardFor(...generalStart,['strength','none'],['growth','6'])
+  assert.equal(all.counts.improve,9)
+  const focused=boardFor(...focus('lateTask'),study,...finish,noEffects,['roles','6'])
+  assert.deepEqual(focused.cards.map(c=>c.id),['flow'])
+})
+
+test('كل تركيبات الجوانب التسعة تفرّق بين المتروك والمحدّد والمتجاوز دون ازدواج',()=>{
+  const all=data.strengthAreas.map(([id])=>id)
+  assert.equal(all.length,9)
+  for(let n=0;n<3**all.length;n++){
+    let code=n
+    const selected=[],skipped=[],unmarked=[]
+    for(const id of all){
+      ;[selected,skipped,unmarked][code%3].push(id)
+      code=Math.floor(code/3)
+    }
+    const p=flow.strengthProfile(selected,skipped)
+    for(const [items,expected] of [[p.good,selected],[p.improve,unmarked],[p.unknown,skipped]])assert.deepEqual(items.map(a=>a.id),expected)
+  }
+})
+
+test('توقف العمل فعليًا يختلف عن الاعتماد على شخص بلا بديل، ولا نعد المحور مرتين',()=>{
+  const start=[...focus('continuity'),study]
+  const risk=boardFor(...start,['continuity/continuityQ','3'],...finish)
+  assert.equal(area(risk,'future').status,'risk')
+  const mixed=boardFor(...start,['continuity/continuityQ',['1','3']],['continuity/absenceQ','3'],...finish,noEffects)
+  assert.equal(mixed.cards.length,1)
+  assert.deepEqual(area(mixed,'future').flags,['issue','risk'])
+  assert.equal(mixed.counts.issue,1)
+  assert.equal(mixed.counts.risk,0)
+  const prep=boardFor(...focus('set_change'),['set_change/set_change','plan'],...finish)
+  assert.equal(area(prep,'future').status,'improve')
+  const noSign=boardFor(...focus('risk'),study,['risk/risk','6'],...finish)
+  assert.equal(noSign.cards[0].status,'unknown')
+})
+
+test('المؤجل والمتخصّص وما لم يُحسم لا يلوّن المحور كأنه مشكلة أو قوة',()=>{
+  const later=boardFor(['start','focus'],['menu',['delivery','source'],{parked:['delivery']}],study,...finish)
+  assert.equal(area(later,'client').status,'unknown')
+  assert.equal(area(later,'money').status,'risk')
+  const help=boardFor(...focus('tech'),['tech/scope','external'])
+  assert.equal(help.cards[0].status,'unknown')
+  const unclear=boardFor(...focus('uncertain'),['unclear','unknown'],study,...finish)
+  assert.equal(unclear.cards[0].status,'unknown')
+  const noConcern=boardFor(...focus('priority'),study,['priority/priorityQ','1'],...finish,noEffects)
+  assert.equal(area(noConcern,'admin').status,'unknown')
+})
+
+test('وضوح المسؤوليات الذي ذكره الزائر يغني عن إعادتها ولا يستبعد مشكلة صريحة',()=>{
+  const start=[...generalStart,['strength','10',{expand:true}]]
+  const delayed=visit(...start,['generalMenu','lateTask'],study,...finish,noEffects)
+  assert.ok(delayed.model.done)
+  assert.ok(!delayed.model.hist.some(x=>x.key==='roles'))
+  const specific=boardFor(...start,['generalMenu','ownership'],study,['ownership/roleDetail','3'],...finish,noEffects)
+  assert.deepEqual(area(specific,'flow').flags,['issue','good'])
+  const incomplete=visit(...generalStart,['strength','2',{expand:true}],['generalMenu','lateTask'],study,...finish,noEffects)
+  assert.equal(incomplete.next.key,'roles')
+})
+
+test('النتيجة تميّز جودة النتائج عن تحقق الأهداف وتتفادى تكرار عدم تحقق الهدف ضمن الأثر',()=>{
+  const first=[['start','general'],['goals','2'],['goalCheck','1'],['strength','9'],['growth','6']]
+  const some=area(boardFor(...first),'res')
+  assert.deepEqual(some.flags,['improve','good'])
+  assert.ok(some.items.find(item=>item.label?.includes('بعض')))
+  const unknown=boardFor(['start','general'],['goals','4'],['goalCheck','4'],['strength','7'],['growth','7'])
+  assert.equal(unknown.counts.unknown,9)
+  const miss=visit(...focus('miss'),study,['miss/resultFocus','1'],...finish)
+  assert.ok(!flow.valid(miss.next,['target']))
+})
+
+test('يمكن تفصيل محور من الخلاصة ثم العودة دون إعادة سؤال طريقة العمل أو تغيير محور مستقل',()=>{
+  const p=page()
+  for(const id of ['general','2','1','2','6'])p.answer(id)
+  assert.match(p.html,/class="diagnosis-board"/)
+  p.click('open-card','hr')
+  assert.match(p.html,/data-id="hr" aria-expanded="true"/)
+  p.click('expand-summary','hr')
+  assert.ok(p.html.includes(data.inventory.vol.tx))
+  assert.ok(!p.html.includes('data-action="toggle-opt" data-id="lateTask"'))
+  p.answer('vol');p.answer('study');p.answer('7')
+  assert.ok(p.html.includes('خلاصة إجاباتكم'))
+  assert.match(p.html,/axis-card signal-risk" data-action="open-card" data-id="hr"/)
+  p.click('expand-summary','flow');p.answer('lateTask');p.answer('study')
+  assert.match(p.html,/الأثر الإضافي/)
+  p.answer('none');p.answer('6')
+  assert.match(p.html,/axis-card signal-issue" data-action="open-card" data-id="flow"/)
+  assert.match(p.html,/axis-card signal-risk" data-action="open-card" data-id="hr"/)
 })

@@ -119,6 +119,14 @@ function allowsText(key,answer,safety){
  if(key==='otherKind')return !answer.includes('4')
  return (otherOptions[key]||[]).some(v=>answer.includes(v))
 }
+function strengthProfile(answer,skipped=[]){
+ const profile={good:[],improve:[],unknown:[]}
+ for(const [id,cat,label] of D.strengthAreas){
+   const key=answer.includes('7')||skipped.includes(id)?'unknown':answer.includes(id)?'good':'improve'
+   profile[key].push({id,cat,label})
+ }
+ return profile
+}
 function valid(q,a){
  if(!Array.isArray(a)||!a.length||a.length!==uniq(a).length||(!q.multi&&a.length>1))return false
  if(a.some(x=>!q.a.some(o=>o[0]===x)))return false
@@ -147,7 +155,10 @@ function read(seq){
   q.parkable=!!q.menu||key==='unclear'
   if(q.menu&&config.filter)q.a=proto.a.filter(([k])=>!config.filter.includes(k))
   const prior=hist.find(h=>h.key===key&&h.answer?.length&&h.who&&q.who&&h.who!==q.who&&!h.deferred&&!postponed.has(h.issue)&&!h.answer.includes('covered')&&valid(q,h.answer))
-  if(prior&&key!=='scope')q.previous={label:prior.who,answer:prior.answer}
+  if(prior&&key!=='scope'){
+    q.previous={label:prior.who,answer:prior.answer}
+    if(prior.text&&allowsText(key,prior.answer,result.safety))q.previous.text=prior.text
+  }
   const incoming=seq[pos]
   if(!incoming||incoming.id!==id||(!(q.defer&&incoming.defer)&&!valid(q,incoming.answer))){
     result.next=q;throw pause
@@ -163,6 +174,11 @@ function read(seq){
   if(guard)flag(guard)
   const details={id,key,t:q.t,parked,issue:x?.key||'',nav:q.menu?uniq(q.a.map(([k])=>I[k]?.cat).filter(k=>k&&!['res','misc'].includes(k))).length:0,section:scopeStage,who:q.who,answer,labels,shown,choices:q.a.length,menu:!!q.menu,deferred:!answer.length,reused:!!(q.previous&&incoming.reuse&&answer.join()===q.previous.answer.join())}
   if(extraText&&allowsText(key,answer,result.safety)&&!(key==='unclear'&&parked.includes('other'))){details.text=extraText;if(x&&!x.wording)x.wording=extraText}
+  if(key==='strength'){
+    details.skipped=incoming.skipped||[]
+    result.strengths=strengthProfile(answer,details.skipped)
+  }
+  if(key==='strength'||key==='menu')details.expand=!!incoming.expand
   hist.push(details)
   if(!answer.length)throw skip
   if(x){const entry={key,labels,answer,reused:details.reused};if(details.text)entry.text=details.text;x.answers.push(entry)}
@@ -618,7 +634,7 @@ function read(seq){
    }
  }
  function processSelection(list,more=false){
-   let ids=list.filter(k=>!['nothing','unsureGeneral'].includes(k))
+   let ids=list.slice()
    if(ids.includes('uncertain')){
      const allowed=Q.unclear.a.filter(([v])=>!has(topicFor('unclear',v)))
      const signs=ask('unclear',null,{a:allowed})
@@ -675,20 +691,12 @@ function read(seq){
    const goals=has('miss')?'known':ask('goals')[0]
    const proof=ask('goalCheck',null,goals==='5'?D.noGoals:{})[0]
    result.goals=hist.filter(h=>['goals','goalCheck'].includes(h.key)).map(h=>({title:h.key==='goals'?'أهداف الفترة':goals==='5'?'متابعة التقدّم':'التحقّق من الأهداف',label:h.labels[0]}))
-   const withoutTargets=['3','5'].includes(goals)
-   ask('strength',null,withoutTargets?{a:Q.strength.a.filter(([id])=>id!=='1')}:{})
-   const except=menuItems.filter(id=>has(id)||id==='uncertain'&&hist.some(h=>h.key==='unclear'))
-   const hasSubject=result.selected.some(id=>id!=='unknownState')
-   const buckets=ask('generalMenu',null,{
-     a:Q.generalMenu.a.filter(([id])=>!except.includes(id)).map(a=>a[0]==='nothing'&&hasSubject?['nothing','لم نجد موضوعًا إضافيًا نريد مراجعته.']:a),
-     t:hasSubject?'هل هناك موضوع آخر تودّون فهمه أو تحسينه؟':Q.generalMenu.t
-   })
-   if(!intersects(buckets,'nothing','unsureGeneral')){
-      scopeStage='موضوعات المراجعة العامة'
-      const prevStage=scopeStage
-      scopeStage='تفاصيل موضوعات المراجعة'
-      processSelection(buckets,true)
-      scopeStage=prevStage
+   ask('strength')
+   if(hist.at(-1).expand){
+     const except=menuItems.filter(id=>has(id)||id==='uncertain'&&hist.some(h=>h.key==='unclear'))
+     const buckets=ask('generalMenu',null,{filter:except})
+     scopeStage='تفاصيل موضوعات المراجعة'
+     processSelection(buckets,true)
    }
    // A general answer about targets is context, not an extra request for diagnosis.
    result.goalObservation=['2','3','5'].includes(goals)||proof==='3'
@@ -699,7 +707,6 @@ function read(seq){
      alerts.push('لم تتّضح بعض معلومات الأهداف. لا نعتبر ذلك دليل نجاح أو إخفاق.')
      result.unknownGoals=true
    }
-   result.unsureGeneral=buckets.includes('unsureGeneral')
  }
  function finishApproval(x,eff){
    if(!x||!viable(x))return
@@ -734,12 +741,8 @@ function read(seq){
     const ids=ask('menu')
     scopeStage='تفاصيل الموضوع'
     processSelection(ids)
-    scopeStage='خطوة إضافية'
-    if(issues.some(viable)&&ask('extend',null,issues.every(x=>['unknownState','problemSignal'].includes(x.key))?{
-      t:'هل تريدون مراجعة عامة للعمل لأن الموضوع لم يتّضح بعد؟',
-      note:'يمكن أن تساعدكم أسئلة الأهداف ونقاط القوة في تحديد ما يشغلكم. ويمكنكم المتابعة من دون اختيار موضوع آخر.',
-      a:[['no','لا، لا نريد مراجعة عامة الآن.'],['yes','نعم، نريد مراجعة عامة.']]
-    }:{})[0]==='yes')wide()
+    result.canExpand=issues.some(viable)
+    if(result.canExpand&&hist.find(h=>h.key==='menu').expand)wide()
   }
   const can=()=>issues.filter(viable)
   if(can().length||result.general&&!issues.length){
@@ -762,7 +765,9 @@ function read(seq){
      const currentIssues=can().filter(x=>x.mode==='now')
      const delayed=currentIssues.some(x=>x.delay)
      const cost=currentIssues.find(x=>x.key==='cost')
+     const missed=currentIssues.some(x=>x.key==='miss')||hist.some(h=>h.key==='goals'&&intersects(h.answer,'2','3'))
      const effectChoices=Q.effects.a
+       .filter(([id])=>!missed||id!=='target')
        .filter(([id])=>!cost||!['cost','both'].includes(id)&&!(cost.extraEffort&&id==='effort'))
        .map(o=>delayed&&o[0]==='delay'?['delay','تأخّر إنجاز عمل آخر أو تقديم خدمة أخرى.']:o)
      const note=currentIssues.length>1?'اختاروا ما لاحظتموه دون ربط كل أثر بموضوع بعينه. لا تحتاجون إلى تكرار ما ذكرتموه.':'إذا كان ما ذكرتموه هو كل ما حدث، اختاروا «لم نلاحظ أثرًا إضافيًا».'
@@ -781,7 +786,8 @@ function read(seq){
      for(const x of can().filter(x=>x.authorityAbsence))finishApproval(x,eff)
      scopeStage='توزيع المسؤوليات'
      const missing=can().some(x=>x.mode==='now'&&!x.rolesKnown)
-     const hasRoles=can().some(x=>x.key==='ownership'&&x.answers.some(h=>h.key==='roleDetail'))
+     const clearRoles=result.strengths?.good.some(a=>a.id==='10')
+     const hasRoles=clearRoles||can().some(x=>x.key==='ownership'&&x.answers.some(h=>h.key==='roleDetail'))
      const trigger=!hasRoles&&(can().some(x=>!x.rolesKnown&&(x.delay||x.extraEffort))||missing&&intersects(eff,'delay','effort','both'))
      if(hasRoles&&missing&&(delayed||intersects(eff,'delay','effort','both')))alerts.push('وُصفت المسؤوليات مباشرة. نتحقّق من الموقف المقصود دون افتراض أنه يفسّر التأخّر أو الجهد.')
      if(trigger){
@@ -810,7 +816,7 @@ function read(seq){
  // Build the displayed lists from the redacted history. Selecting a sensitive
  // subject later must also hide free text entered in the general review.
  const strengths=hist.find(h=>h.key==='strength')
- if(strengths&&!intersects(strengths.answer,'7','8')){
+ if(strengths&&!intersects(strengths.answer,'7','none')){
    result.positive=strengths.labels.map((label,i)=>strengths.answer[i]==='6'?strengths.text:label).filter(Boolean)
  }
  const effects=hist.find(h=>h.key==='effects')
@@ -833,8 +839,20 @@ function submit(seq,answer,extra={}){
  const seen=q.menu?uniq([...(extra.shown||[]),...q.a.filter(([id])=>['res','misc'].includes(I[id]?.cat)||!I[id]||!extra.shown&&answer.some(k=>I[k]?.cat===I[id]?.cat)).map(([id])=>id)]):[]
  const parked=q.parkable&&extra.parked?uniq(extra.parked):[]
  if(parked.length&&(parked.length>=answer.length||parked.some(k=>!answer.includes(k)||!I[topicFor(q.key,k)])))throw Error('اختاروا موضوعًا واحدًا على الأقل لمراجعته الآن.')
- const text=!extra.defer&&allowsText(q.key,answer,safety)?String(extra.text||'').trim().slice(0,140):''
- return seq.concat({id:q.id,parked,text,answer:answer.slice(),defer:!!extra.defer,reuse:!!extra.reuse,shown:seen})
+ const step={id:q.id,parked,text:'',answer:answer.slice(),defer:!!extra.defer,reuse:!!extra.reuse,shown:seen}
+ if(q.key==='strength'||q.key==='menu')step.expand=!!extra.expand
+ if(q.key==='strength'){
+   const ids=D.strengthAreas.map(([id])=>id)
+   step.skipped=uniq(extra.skipped||[])
+   if(step.skipped.some(id=>!ids.includes(id)||answer.includes(id)))throw Error('الجانب المتجاوز لا يُحسب ضمن نقاط القوة.')
+   if(answer.includes('7'))step.skipped=[]
+ }
+ if(extra.reuse&&(!q.previous||answer.join()!==q.previous.answer.join()))throw Error('لم تتطابق الإجابة مع الإجابة السابقة.')
+ if(!extra.defer&&allowsText(q.key,answer,safety)){
+   const text=extra.reuse?q.previous.text:extra.text
+   step.text=String(text||'').trim().slice(0,140)
+ }
+ return seq.concat(step)
 }
 function decision(x,v={}){
  if(x.state==='later')return ['later','مؤجّل باختياركم. لم نقيّمه.']
@@ -980,14 +998,15 @@ function summary(m,team={}){
  const notes=(m.goals||[]).map(y=>y.title+' · '+y.label)
  const growthNo=Q.growth.a.find(o=>o[0]==='6')?.[1],growthUnknown=Q.growth.a.find(o=>o[0]==='7')?.[1]
  if(m.context.length&&!m.context.includes(growthNo))notes.push(...m.context.map(v=>v===growthUnknown?'لم نتمكّن من وصف طريقة العمل الحالية.':v))
- const intro=group.length?'':m.unsureGeneral?
-   'المعلومات المتاحة لا تكفي لتحديد ما يحتاج إلى مراجعة. يمكنكم العودة إلى هذه الأسئلة بعد مناقشة موقف محدّد مع الفريق.':m.unknownGoals?
-   'اخترتم الاكتفاء بنظرة عامة. المعلومات المتاحة عن الأهداف أو متابعتها لا تكفي للحكم على النتائج.':m.goalObservation||m.openContext?
+ const partial=m.strengths?.unknown.length>0
+ const intro=group.length?'':m.strengths?.improve.length?
+   'الجوانب التي تركتموها دون علامة فرص للتحسين. يمكنكم اختيار أيّ منها لمراجعة تفاصيله.':m.unknownGoals||partial?
+   'المعلومات المتاحة لا تكفي للحكم على كل الجوانب. يمكنكم العودة إلى هذه الأسئلة عند توفّر معلومات إضافية.':m.goalObservation||m.openContext?
    'لم تختاروا موضوعًا لمراجعته. تظهر ملاحظاتكم أدناه، ويمكنكم تعديل اختياراتكم إذا أردتم التوسّع في أحدها.':
    'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'
- return {group,listed,intro,positive:m.positive,context:uniq(notes),effects:m.effects,safety:m.safety.map(s=>D.safeguards[s])}
+ return {group,listed,intro,strengths:m.strengths,positive:m.positive,context:uniq(notes),effects:m.effects,safety:m.safety.map(s=>D.safeguards[s])}
 }
-return {read,valid,toggle,submit,decision,describe,summary,allowsText,detailGuard,findTopics}
+return {read,valid,toggle,submit,decision,describe,summary,allowsText,detailGuard,findTopics,strengthProfile}
 })();
 globalThis.MunjidFlow=Flow;
 })();
