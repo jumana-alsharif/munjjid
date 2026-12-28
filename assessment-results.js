@@ -110,6 +110,29 @@ function exposure(x){
  return {kind,signs,consequence:[...new Set(effects)].join(' ')};
 }
 
+// A prompt is a starting point for discussion, not a priority score.
+const prompts={
+ res:'في آخر عمل أنجزتموه، ما الذي وافق مستوى الجودة المطلوب وما الذي احتاج تعديلًا؟',
+ admin:'في آخر قرار اتّخذتموه، كيف عرف الفريق مَن سيتابع تنفيذه ومتى؟',
+ flow:'في مهمة مشتركة، هل يعرف كل مشارك ما عليه وما الذي ينتظره من زملائه؟',
+ people:'متى احتاج أحدكم إلى مساعدة زميل مؤخرًا، وكيف حصل عليها؟',
+ hr:'عند بدء أول مهمة، كيف يعرف الموظّف أو المتطوّع الجديد ما المطلوب ومَن يساعده؟',
+ client:'في آخر طلب، كيف عرف العميل أو المستفيد الخطوة التالية وموعد الردّ؟',
+ money:'أيّ مورد تحتاجونه لاستمرار العمل، وكيف تتأكّدون من توفّره في موعده؟',
+ data:'حين يحتاج الفريق إلى معلومة، كيف يجد آخر نسخة معتمدة منها؟',
+ future:'عند غياب مَن يتولّى مهمة أساسية، كيف يعرف زميله ما بقي منها؟'
+};
+function suggestion(cards){
+ // Prefer what the visitor described over what was inferred from an unmarked box.
+ for(const status of ['issue','risk','improve']){
+   const choices=cards.filter(c=>c.status===status).flatMap(card=>
+     card.items.filter(item=>item.flags[0]===status).map(item=>({
+       id:card.id,question:item.row?.check||item.prompt,aspect:item.aspect
+     })).filter(item=>item.question));
+   const first=choices.find(item=>!item.aspect)||choices[0];
+   if(first)return first;
+ }
+}
 function build(model,summary=globalThis.MunjidFlow.summary(model)){
  const byArea=new Map(),names=new Map(D.cats.map(([id,name])=>[id,name]));
  const area=id=>{
@@ -133,9 +156,8 @@ function build(model,summary=globalThis.MunjidFlow.summary(model)){
  if(strengths){
    for(const flag of ['good','improve','unknown']){
      for(const {cat,label} of strengths[flag]){
-       const explanation=flag==='improve'?'تركتم هذا الجانب دون علامة. هذا يدعو إلى مراجعته ولا يثبت وجود مشكلة.':
-         flag==='unknown'?'لم يدخل هذا الجانب في تقييم نقاط القوة.':'حدّدتم هذا الجانب ضمن ما يسير جيدًا.';
-       add(cat,[flag],{label,explanation,aspect:true});
+       const explanation=flag==='improve'?'تركتم هذا الجانب دون علامة في سؤال نقاط القوة.':undefined;
+       add(cat,[flag],{label,explanation,aspect:true,prompt:flag==='improve'?prompts[cat]:undefined});
      }
    }
    const other=model.hist.find(h=>h.key==='strength'&&h.answer.includes('6'))?.text;
@@ -149,10 +171,10 @@ function build(model,summary=globalThis.MunjidFlow.summary(model)){
  if(goals==='1')add('res',['good'],{label:'حقّقتم أهداف الفترة بالكامل.'});
  if(['2','3'].includes(goals)&&!model.selected.includes('miss')){
    add('res',['improve'],{label:goals==='2'?'حقّقتم بعض أهداف الفترة.':'لم تتحقّق أهداف الفترة التي راجعتموها.',
-     explanation:'يمكن مراجعة ما بقي من الأهداف بمعزل عن جودة العمل المنجز.'});
+     prompt:'اختاروا هدفًا لم يتحقّق. ما الفرق بين ما خطّطتم له وما أنجزتموه؟'});
  }
  if(progress==='3'&&!model.selected.includes('measure')){
-   add('res',['improve'],{label:'متابعة التقدّم نحو النتائج.',explanation:'ذكرتم أن طريقة متابعة التقدّم غير واضحة.'});
+   add('res',['improve'],{label:'لم تتّضح لكم طريقة متابعة التقدّم.',prompt:'ما النتيجة التي تريدون متابعتها، وما الذي سيبيّن لكم أنكم اقتربتم منها؟'});
  }
  for(const info of model.goals||[])context.push(info.title+' · '+info.label);
  const growth=model.hist.find(h=>h.key==='growth');
@@ -160,8 +182,9 @@ function build(model,summary=globalThis.MunjidFlow.summary(model)){
    const label=growth.labels[i];
    if(!model.context.includes(label)||id==='6')continue;
    if(id==='2'||id==='5'){
-     const duplicate=byArea.get('future')?.items.some(i=>i.row?.facts.some(f=>f===label));
-     if(!duplicate)add('future',['risk'],{label,explanation:id==='2'?'قد يتعثّر العمل عند غياب هذا الشخص.':'قد يصعب على زميل آخر متابعة العمل عند الحاجة.'});
+     add('future',['risk'],{label,
+       explanation:id==='2'?'قد يتعثّر العمل عند غياب هذا الشخص.':'قد يصعب على زميل آخر متابعة العمل عند الحاجة.',
+       prompt:id==='2'?'إذا غاب هذا الشخص غدًا، فأيّ عمل قد يتوقّف ومَن يستطيع متابعته؟':'لو تولّى زميل آخر المهمة غدًا، فأيّ خطوة قد يصعب عليه فهمها؟'});
    }else context.push(id==='7'?'لم تتّضح طريقة العمل الحالية.':label);
  }
  const cards=[...byArea.values()];
@@ -173,7 +196,7 @@ function build(model,summary=globalThis.MunjidFlow.summary(model)){
  const position=id=>id==='misc'?D.cats.length:D.generalAnchor.indexOf(id);
  cards.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||position(a.id)-position(b.id));
  const counts=Object.fromEntries(order.map(id=>[id,cards.filter(card=>card.status===id).length]));
- return {cards,counts,context};
+ return {cards,counts,context,suggestion:suggestion(cards)};
 }
 globalThis.MunjidResults={statuses,build};
 })();

@@ -204,7 +204,7 @@ function renderQuestion(model){
 
 // The public page has no team decision, booking or pricing step.
 const outcomes={
- review:{title:'موضوعات تستحق المراجعة',step:'اختاروا سؤالًا واحدًا وناقشوه مع مَن يشارككم العمل. إذا احتجتم مساعدة، يمكن لفريق مُنجد مراجعة مدى ملاءمة الخدمة معكم.'},
+ review:{title:'موضوعات تستحق المراجعة',step:'راجعوا آخر موقف مع مَن شارك فيه وحدّدوا ما اتّضح وما يحتاج إلى تحقّق.'},
  ask:{title:'ما يحتاج إلى توضيح',step:'إذا لم يتّضح المطلوب بعد، قد يفيدكم لقاء استيضاح مجاني قصير مع فريق مُنجد.'},
  out:{title:'خارج نطاق التشخيص',step:'يمكنكم الاستعانة بجهة متخصّصة في هذا الجانب عند الحاجة.'},
  later:{title:'مؤجّل باختياركم',step:'لم نقيّم المؤجّل. للعودة إليه، افتحوا «مراجعة الإجابات وتعديلها» وعدّلوا الاختيار الذي أجّلتموه.'},
@@ -282,8 +282,9 @@ function renderSummary(model){
  const s=Flow.summary(model),board=Results.build(model,s);
  const groups=Object.keys(outcomes).filter(key=>s.group.some(g=>g.key===key));
  const main=groups.find(key=>key!=='later')||groups[0];
- const next=main?(main==='review'?'ابدؤوا بسؤال التحقّق في أحد المحاور وناقشوه مع مَن يشارككم العمل.':outcomes[main].step):
-   board.counts.risk?'حدّدوا العمل الذي قد يتأثّر أولًا إذا تحقّق الخطر.':s.intro;
+ const start=board.suggestion;
+ const next=start?.question||(main?outcomes[main].step:s.intro);
+ const topic=start?' · '+esc(SHORT[start.id]||'موضوع آخر'):'';
  const answers=model.hist.map((h,i)=>{
   const ans=!h.answer.length?'أجّلتم هذا الموضوع':h.labels.join('، ');
   let extra='';
@@ -307,7 +308,7 @@ function renderSummary(model){
   safety+
   (model.hiddenDescription?'<p class="hint">حجبنا الوصف المكتوب عن الخلاصة والطباعة لحماية الخصوصية.</p>':'')+
   renderBoard(board,model)+effects+context+
-  '<section class="next-step"><h3>الخطوة التالية</h3><p>'+esc(next)+'</p>'+expand+'</section>'+
+  '<section class="next-step"><h3>الخطوة التالية'+topic+'</h3><p>'+esc(next)+'</p>'+expand+'</section>'+
   '<details class="answers-review"><summary><span>مراجعة الإجابات وتعديلها</span><span class="hint">'+ar(model.hist.length)+' إجابات</span></summary><div class="answers-body"><ol class="answers-list">'+answers+'</ol></div></details>'+
   '<div class="actions no-print"><div class="actions-main"><button type="button" class="btn" data-action="print">طباعة الخلاصة</button><button type="button" class="btn-outline" data-action="back">تعديل آخر إجابة</button></div><div class="actions-secondary"><button type="button" class="btn-link" data-action="restart">إعادة البدء</button><a class="btn-link" href="index.html#services">العودة إلى الخدمات</a></div></div>'+
   '<p class="hint no-print">لن تُحفظ الإجابات عند إغلاق الصفحة أو تحديثها. تشمل الطباعة تفاصيل جميع المحاور. راجعوها قبل المشاركة.</p>'+

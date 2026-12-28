@@ -755,7 +755,16 @@ function read(seq){
   if(can().length||result.general&&!issues.length){
     scopeStage='طريقة العمل الحالية'
     const redundant=can().some(x=>x.growthKnown)
-    const growth=ask('growth',null,redundant?{a:Q.growth.a.filter(o=>o[0]!=='4')}:{} )
+    // A decision passing through one person does not imply that the same
+    // person performs the daily work. Ask only about the remaining dependency.
+    const decisionsKnown=can().some(x=>x.key==='delegate'||x.answers.some(h=>h.key==='waitQ'&&h.answer.includes('7')))
+    const taskKnown=can().some(x=>x.answers.some(h=>h.key==='continuityQ'&&h.answer.includes('3')||h.key==='risk'&&h.answer.includes('1')))
+    const growthChoices=Q.growth.a.filter(([id])=>!redundant||id!=='4').map(pair=>{
+      if(pair[0]!=='2'||!decisionsKnown&&!taskKnown)return pair
+      if(decisionsKnown)return ['2',taskKnown?'يعتمد إنجاز مهام أخرى على شخص واحد.':'يعتمد إنجاز معظم المهام اليومية على شخص واحد.']
+      return ['2','تعتمد معظم القرارات أو مهام أخرى على شخص واحد.']
+    })
+    const growth=ask('growth',null,{a:growthChoices})
     result.context=hist.at(-1).labels
     result.openContext=intersects(growth,'2','5','7')
     if(intersects(growth,'3','4')&&!redundant){
@@ -896,6 +905,7 @@ function checkFor(x){
  if(['unknownState','problemSignal'].includes(topic))
    return 'فكّروا في آخر مرة سار فيها العمل على غير المتوقع. ما الذي كنتم تنتظرونه وما الذي حدث؟'
  if(topic==='vol'){
+   if(answered('volQ','9'))return 'لو راجعتم تجربة متطوّع من التسجيل إلى آخر مشاركة، فأيّ مرحلة تودّون فهمها أكثر؟'
    if(answered('volQ','schedule')&&answered('volQ','6'))return 'عند الدعوة للمشاركة مجدّدًا، متى يعرف المتطوّعون الموعد النهائي وهل تتاح لهم فرصة تأكيد العودة؟'
    if(answered('volQ','schedule'))return 'متى يصل إشعار تغيير الموعد، وهل يتيح للمتطوّعين تأكيد المشاركة أو الاعتذار؟'
    if(answered('volQ','7')&&x.mode==='risk')return 'كم متطوّعًا تحتاج كل فترة مقبلة وكم منهم أكّد المشاركة؟'
@@ -973,6 +983,7 @@ function checkFor(x){
  if(topic==='risk'&&answered('risk','1','2'))return D.checks.continuity
  if(topic==='risk'&&answered('risk','3'))return D.checks.capacity
  if(topic==='risk'&&answered('risk','4'))return D.checks.external
+ if(topic==='extra'&&answered('otherKind','1'))return 'في آخر مرة واجهتم فيها هذه الصعوبة، ما الذي توقّعتم حدوثه وما الذي حدث فعلًا؟'
  if(topic==='extra'&&answered('otherKind','2'))return D.checks.risk
  if(topic==='extra'&&answered('otherKind','3'))return 'ما التغيير الذي تودّون رؤيته وكيف ستعرفون أن العمل تحسّن؟'
  return D.checks[topic]
