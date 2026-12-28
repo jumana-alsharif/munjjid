@@ -42,8 +42,12 @@ function optionHTML(q,id,label){
  return '<button type="button" class="opt'+(multi?' multi':'')+(selected?' checked':'')+'" data-action="toggle-opt" data-id="'+esc(id)+'" aria-pressed="'+(selected?'true':'false')+'"><span>'+esc(label)+solo+'</span></button>';
 }
 
+function skippedStrengths(){
+ return state.ui.answer.includes('7')?strengthIds:state.ui.skipped;
+}
 function renderStrengths(q){
- const {answer,skipped}=state.ui;
+ const {answer}=state.ui,skipped=skippedStrengths();
+ const allSkipped=skipped.length===strengthIds.length;
  const rows=D.strengthAreas.map(([id,,label])=>{
    const off=skipped.includes(id);
    return '<div class="strength-row'+(off?' skipped':'')+'">'+optionHTML(q,id,label)+
@@ -51,11 +55,11 @@ function renderStrengths(q){
  }).join('');
  const all=strengthIds.every(id=>answer.includes(id)||skipped.includes(id));
  const others=q.a.filter(([id])=>!strengthIds.includes(id)).map(([id,label])=>optionHTML(q,id,
-   id==='none'&&skipped.length?D.remainingStrengths:label)).join('');
+   id==='none'&&skipped.length&&!allSkipped?D.remainingStrengths:label)).join('');
  const assessed=Flow.strengthProfile(answer,skipped);
  const status=answer.length?['يسير جيدًا '+ar(assessed.good.length),'للتحسين '+ar(assessed.improve.length),'متجاوز '+ar(assessed.unknown.length)].join(' · '):'';
  return '<div class="strength-tools"><span class="hint" role="status">'+status+'</span>'+
-  '<button class="btn-link" type="button" data-action="all-strengths">'+(all?'إلغاء التحديد':skipped.length?'تحديد الباقي':'تحديد الكل')+'</button></div>'+
+  '<button class="btn-link" type="button" data-action="all-strengths">'+(allSkipped?'إعادة الجوانب':all?'إلغاء التحديد':skipped.length?'تحديد الباقي':'تحديد الكل')+'</button></div>'+
   '<div class="strength-list">'+rows+'</div><div class="options strength-other">'+others+'</div>';
 }
 
@@ -369,7 +373,8 @@ function replayUnchanged(hist){
    if(i<0)break;
    const prior=original[i],h=previous[i];
    if(h.who!==q.who||h.t!==q.t||h.deferred&&!q.defer||!h.deferred&&!Flow.valid(q,prior.answer))break;
-   if(h.labels.some((label,j)=>q.a.find(([id])=>id===h.answer[j])?.[1]!==label))break;
+   const remaining=q.key==='strength'&&h.answer.includes('none')&&h.skipped.length>0;
+   if(!remaining&&h.labels.some((label,j)=>q.a.find(([id])=>id===h.answer[j])?.[1]!==label))break;
    if(prior.reuse&&(!q.previous||q.previous.answer.join()!==prior.answer.join()||(q.previous.text||'')!==prior.text))break;
    if(prior.parked.length&&!q.parkable)break;
    const sameIntent=intent(previous.slice(0,i))===intent(model.hist);
@@ -516,7 +521,8 @@ document.addEventListener('click',e=>{
  }
  if(action==='skip-axis'){skipAxis();return}
  if(action==='all-strengths'){
-  const available=strengthIds.filter(id=>!state.ui.skipped.includes(id));
+  const skipped=skippedStrengths();
+  const available=strengthIds.filter(id=>!skipped.includes(id));
   const reset=available.every(id=>state.ui.answer.includes(id));
   state.ui.answer=(reset?[]:available).concat(state.ui.answer.filter(id=>id==='6'));
   if(!available.length)state.ui.skipped=[];
@@ -526,10 +532,10 @@ document.addEventListener('click',e=>{
  if(action==='skip-strength'){
   const id=t.dataset.id;
   if(!strengthIds.includes(id))return;
-  const {skipped}=state.ui;
+  const skipped=skippedStrengths();
   state.ui.skipped=skipped.includes(id)?skipped.filter(v=>v!==id):skipped.concat(id);
-  state.ui.answer=state.ui.answer.filter(v=>v!==id&&!['7','none'].includes(v));
-  if(state.ui.skipped.length===strengthIds.length)state.ui.answer=['7'];
+  state.ui.answer=state.ui.answer.filter(v=>v!==id&&v!=='7');
+  if(state.ui.skipped.length===strengthIds.length&&!state.ui.answer.includes('6'))state.ui.answer=['7'];
   state.ui.undo=null;render();focusAction(action,id);return;
  }
  if(action==='expand-summary'){expandSummary(t.dataset.id);return}
@@ -544,7 +550,11 @@ document.addEventListener('click',e=>{
     state.ui.axes=[];state.ui.page=-1;
     if(q.key!=='strength'||id!=='none')state.ui.skipped=[];
   }
-  if(q.key==='strength')state.ui.skipped=state.ui.skipped.filter(v=>!updated.includes(v));
+  if(q.key==='strength'){
+    // Naming one strength after "unable to assess" leaves every other aspect unknown.
+    const skipped=answer.includes('7')&&!['7','none'].includes(id)?strengthIds:state.ui.skipped;
+    state.ui.skipped=id==='none'&&skipped.length===strengthIds.length?[]:skipped.filter(v=>!updated.includes(v));
+  }
   state.ui.answer=updated;
   if(q.parkable)state.ui.parked=state.ui.parked.filter(x=>state.ui.answer.includes(x));
   state.error='';render();
