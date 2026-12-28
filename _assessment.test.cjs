@@ -869,3 +869,46 @@ test('يتعلّق سؤال المسؤولية بالموقف الموصوف ت�
     assert.match(summary.listed.find(x=>x.key==='roleSignal').check,match)
   }
 })
+
+test('إذا اتّضح الموضوع بعد بداية غير محدّدة لا تبقى الحيرة موضوعًا ثانيًا', () => {
+  const first=[...focus('uncertain'),['unclear','unknown'],study]
+  const growth=visit(...first,['extend','no'],['growth',['8','3']],noEffects)
+  assert.deepEqual(growth.summary.listed.map(x=>x.key),['grew'])
+  assert.deepEqual(growth.summary.context,[data.qs.growth.a.find(([id])=>id==='8')[1]])
+  assert.equal(growth.model.hist.find(h=>h.key==='unclear').answer[0],'unknown')
+  const general=[...first,['extend','yes'],['goals','2'],['goalCheck','1'],['strength','2']]
+  assert.doesNotMatch(visit(...general).next.t,/آخر/)
+  const specific=visit(...general,['generalMenu','variance'],['growth','6'],noEffects)
+  assert.deepEqual(specific.summary.listed.map(x=>x.key),['variance'])
+  const unsure=visit(...general,['generalMenu','unsureGeneral'],['growth','7'])
+  assert.deepEqual(unsure.summary.listed.map(x=>x.key),['unknownState'])
+  assert.equal(visit(...first,...finish).summary.listed[0].key,'unknownState')
+})
+
+test('نقص المعلومات في المراجعة العامة لا يضيف مشكلة ولا ينفيها',()=>{
+  const first=[['start','general'],['goals','4'],['goalCheck','4'],['strength','7'],['generalMenu','unsureGeneral']]
+  const only=visit(...first,['growth','7'])
+  assert.deepEqual(only.summary.listed,[])
+  assert.match(only.summary.intro,/المعلومات/)
+  assert.doesNotMatch(only.summary.intro,/نظرة عامة|حاجة|لقاء/)
+  const clear=visit(...first,['growth','4'],noEffects)
+  assert.deepEqual(clear.summary.listed.map(x=>x.key),['grew'])
+  const extended=visit(...focus('variance'),study,['extend','yes'],...first.slice(1),['growth','6'],noEffects)
+  assert.deepEqual(extended.summary.listed.map(x=>x.key),['variance'])
+})
+
+test('الموقف الآخر يبقى مستقلًا إذا تبعته ملاحظة عن النمو أو المسؤوليات، مع حجب المؤجل والحساس',()=>{
+  const v='وصف حالة مستقلة'
+  const first=[...focus('uncertain'),['unclear','other',{text:v}],['problemSignal/scope','study']]
+  const separate=visit(...first,['extend','no'],['growth','3'],['effects','effort'],['roles','3'])
+  assert.deepEqual(separate.summary.listed.map(x=>x.key),['problemSignal','grew','roleSignal'])
+  assert.deepEqual(separate.summary.listed[0].facts,[v])
+  assert.ok(!separate.summary.listed.slice(1).some(x=>x.facts.includes(v)))
+  const parked=visit(...focus('uncertain'),['unclear',['other','lateTask'],{text:v,parked:['other']}],study,...finish,noEffects,['roles','6'])
+  assert.ok(!JSON.stringify([parked.model,parked.summary]).includes(v))
+  const delayed=visit(...focus('uncertain'),['unclear',['other','lateTask'],{text:v}],['intent','mixed'],['problemSignal/scope',[],{defer:true}],['lateTask/scope','study'],...finish,noEffects,['roles','6'])
+  assert.ok(!JSON.stringify([delayed.model,delayed.summary]).includes(v))
+  const safe=visit(...first,['extend','yes'],['goals','2'],['goalCheck','2'],['strength','2'],['generalMenu','compliance'])
+  assert.ok(!JSON.stringify([safe.model,safe.summary]).includes(v))
+  assert.ok(safe.model.hiddenDescription)
+})

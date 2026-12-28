@@ -103,7 +103,7 @@ function findTopics(q,query){
  }).sort((a,b)=>a.rank-b.rank)
 }
 const otherOptions={
- strength:['6'],risk:['5'],waitQ:['5'],direction:['4'],board:['6'],resultFocus:['5'],set_time:['timeOther'],
+ unclear:['other'],strength:['6'],risk:['5'],waitQ:['5'],direction:['4'],board:['6'],resultFocus:['5'],set_time:['timeOther'],
  set_trust:['trustOther'],set_safe:['safeOther'],set_change:['changeOther'],timeReason:['other'],fairArea:['other'],
  rollout:['other'],gapQ:['5'],rewardQ:['4'],hiringQ:['7'],startQ:['6'],keepQ:['6'],volQ:['8'],reachQ:['4'],
  complaintQ:['4'],trustQ:['4'],payStep:['6','4'],buyQ:['7'],costQ:['other'],resourcesQ:['4'],infoQ:['8'],systemQ:['7'],
@@ -162,7 +162,7 @@ function read(seq){
   const guard=detailGuard(key,answer)
   if(guard)flag(guard)
   const details={id,key,t:q.t,parked,issue:x?.key||'',nav:q.menu?uniq(q.a.map(([k])=>I[k]?.cat).filter(k=>k&&!['res','misc'].includes(k))).length:0,section:scopeStage,who:q.who,answer,labels,shown,choices:q.a.length,menu:!!q.menu,deferred:!answer.length,reused:!!(q.previous&&incoming.reuse&&answer.join()===q.previous.answer.join())}
-  if(extraText&&allowsText(key,answer,result.safety)){details.text=extraText;if(x&&!x.wording)x.wording=extraText}
+  if(extraText&&allowsText(key,answer,result.safety)&&!(key==='unclear'&&parked.includes('other'))){details.text=extraText;if(x&&!x.wording)x.wording=extraText}
   hist.push(details)
   if(!answer.length)throw skip
   if(x){const entry={key,labels,answer,reused:details.reused};if(details.text)entry.text=details.text;x.answers.push(entry)}
@@ -642,6 +642,8 @@ function read(seq){
     const k=ids[index]
     isMany=remaining>1
     const base=I[k],x=item(k,base.tx,base.mode||'now')
+    const sign=k==='problemSignal'?hist.find(h=>h.key==='unclear'&&h.answer.includes('other')):null
+    if(sign?.text)x.wording=sign.text
     x.axis=base.axis
     x.main=base.tools.slice();x.verify=(base.check||[]).slice();x.delay=!!base.delay
     const before=issues.length
@@ -654,6 +656,7 @@ function read(seq){
       later.axis=base.axis
       stop(later,'later','يمكن العودة إلى هذا الموضوع. لم يُقيّم ولم يُسعّر.')
       for(const h of hist)if(h.issue===k)delete h.text
+      if(sign)delete sign.text
       add(later)
       continue
     }
@@ -675,7 +678,11 @@ function read(seq){
    const withoutTargets=['3','5'].includes(goals)
    ask('strength',null,withoutTargets?{a:Q.strength.a.filter(([id])=>id!=='1')}:{})
    const except=menuItems.filter(id=>has(id)||id==='uncertain'&&hist.some(h=>h.key==='unclear'))
-   const buckets=ask('generalMenu',null,{a:Q.generalMenu.a.filter(([id])=>!except.includes(id)).map(a=>a[0]==='nothing'&&result.selected.length?['nothing','لم نجد موضوعًا إضافيًا نريد مراجعته.']:a),t:result.selected.length?'هل هناك موضوع آخر تودّون فهمه أو تحسينه؟':Q.generalMenu.t})
+   const hasSubject=result.selected.some(id=>id!=='unknownState')
+   const buckets=ask('generalMenu',null,{
+     a:Q.generalMenu.a.filter(([id])=>!except.includes(id)).map(a=>a[0]==='nothing'&&hasSubject?['nothing','لم نجد موضوعًا إضافيًا نريد مراجعته.']:a),
+     t:hasSubject?'هل هناك موضوع آخر تودّون فهمه أو تحسينه؟':Q.generalMenu.t
+   })
    if(!intersects(buckets,'nothing','unsureGeneral')){
       scopeStage='موضوعات المراجعة العامة'
       const prevStage=scopeStage
@@ -692,10 +699,7 @@ function read(seq){
      alerts.push('لم تتّضح بعض معلومات الأهداف. لا نعتبر ذلك دليل نجاح أو إخفاق.')
      result.unknownGoals=true
    }
-   if(buckets.includes('unsureGeneral')){
-     const a=item('wideUnknown','لم يتّضح بعد ما يشغل الجهة.','explore')
-     clarify(a,'يفيد استيضاح ما يشغل الجهة إذا رغبت في مواصلة التقييم.');add(a)
-   }
+   result.unsureGeneral=buckets.includes('unsureGeneral')
  }
  function finishApproval(x,eff){
    if(!x||!viable(x))return
@@ -742,12 +746,17 @@ function read(seq){
     scopeStage='طريقة العمل الحالية'
     const redundant=can().some(x=>x.growthKnown)
     const growth=ask('growth',null,redundant?{a:Q.growth.a.filter(o=>o[0]!=='4')}:{} )
-     result.context=hist.at(-1).labels
-     result.openContext=intersects(growth,'2','5','7')
+    result.context=hist.at(-1).labels
+    result.openContext=intersects(growth,'2','5','7')
     if(intersects(growth,'3','4')&&!redundant){
       const x=item('grew',Q.growth.a.find(o=>o[0]===(growth.includes('4')?'4':'3'))[1])
       x.axis=25;x.condition='growth';maybe(x,7);x.notes.push('نراجع الصعوبة التي ظهرت بعد النمو فقط. النمو وحده لا يحدّد بندًا.');x.state='verify';add(x)
+      result.context=result.context.filter(label=>label!==x.tx)
     }
+    // An unknown starting point is not a second issue once the visitor finds a topic.
+    // A separately reported situation remains independent, even if its cause is unclear.
+    const initial=issues.find(x=>x.key==='unknownState'&&x.state==='ask'&&(!x.scope||x.scope==='study'))
+    if(initial&&can().some(x=>x!==initial))issues.splice(issues.indexOf(initial),1)
     if(can().some(x=>x.mode==='now')){
      scopeStage='الأثر العام'
      const currentIssues=can().filter(x=>x.mode==='now')
@@ -785,8 +794,6 @@ function read(seq){
         if(intersects(a,'3','5'))maybe(x,11)
         if(intersects(a,'1','2'))maybe(x,30)
         x.notes.push('الملاحظة المباشرة توجّه المراجعة. تحقّق من علاقتها بالمسائل قبل فصلها أو احتسابها.');x.condition='linked';x.state='verify';add(x)
-        const generic=can().find(a=>['unknownState','problemSignal'].includes(a.key)&&a.state==='ask')
-        if(generic&&can().length===2){x.partial=generic.partial;x.outside=generic.outside.slice();x.notes.push('بدأ الوصف بموقف غير محدّد. نتحقّق من أن هذه الملاحظات هي ما قصدته الجهة.');issues.splice(issues.indexOf(generic),1)}
        }
      }
     }
@@ -850,7 +857,7 @@ function checkFor(x){
  const answered=(key,...options)=>x.answers.some(h=>h.key===key&&intersects(h.answer,...options))
  const part=id=>x.source?x.key===topic+'.'+id:answered(topic,id)
  if(x.scope==='maybe'||x.scope==='unknown')return 'هل يظل فهم طريقة العمل مفيدًا لكم إذا تولّت جهة أخرى التنفيذ أو الفحص المتخصّص؟'
- if(['unknownState','problemSignal','wideUnknown'].includes(topic))
+ if(['unknownState','problemSignal'].includes(topic))
    return 'فكّروا في آخر مرة سار فيها العمل على غير المتوقع. ما الذي كنتم تنتظرونه وما الذي حدث؟'
  if(topic==='vol'){
    if(answered('volQ','schedule')&&answered('volQ','6'))return 'عند الدعوة للمشاركة مجدّدًا، متى يعرف المتطوّعون الموعد النهائي وهل تتاح لهم فرصة تأكيد العودة؟'
@@ -973,7 +980,8 @@ function summary(m,team={}){
  const notes=(m.goals||[]).map(y=>y.title+' · '+y.label)
  const growthNo=Q.growth.a.find(o=>o[0]==='6')?.[1],growthUnknown=Q.growth.a.find(o=>o[0]==='7')?.[1]
  if(m.context.length&&!m.context.includes(growthNo))notes.push(...m.context.map(v=>v===growthUnknown?'لم نتمكّن من وصف طريقة العمل الحالية.':v))
- const intro=group.length?'':m.unknownGoals?
+ const intro=group.length?'':m.unsureGeneral?
+   'المعلومات المتاحة لا تكفي لتحديد ما يحتاج إلى مراجعة. يمكنكم العودة إلى هذه الأسئلة بعد مناقشة موقف محدّد مع الفريق.':m.unknownGoals?
    'اخترتم الاكتفاء بنظرة عامة. المعلومات المتاحة عن الأهداف أو متابعتها لا تكفي للحكم على النتائج.':m.goalObservation||m.openContext?
    'لم تختاروا موضوعًا لمراجعته. تظهر ملاحظاتكم أدناه، ويمكنكم تعديل اختياراتكم إذا أردتم التوسّع في أحدها.':
    'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'

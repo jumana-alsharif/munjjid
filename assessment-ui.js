@@ -96,8 +96,9 @@ function renderQuestion(model){
  const allParked=q.parkable&&selected.length>0&&state.ui.parked.length>=selected.length;
  const valid=Flow.valid(q,selected)&&!allParked;
  const reuseOk=!!(q.previous&&Flow.valid(q,q.previous.answer));
- const showText=Flow.allowsText(q.key,selected,model.safety);
- const blockedText=!showText&&(Flow.detailGuard(q.key,selected)||Flow.allowsText(q.key,selected,[]));
+ const parkedDescription=q.key==='unclear'&&state.ui.parked.includes('other');
+ const showText=!parkedDescription&&Flow.allowsText(q.key,selected,model.safety);
+ const blockedText=!parkedDescription&&!showText&&(Flow.detailGuard(q.key,selected)||Flow.allowsText(q.key,selected,[]));
  const hints=[];
  const last=model.hist.at(-1);
  const firstNotice=last?.menu||last?.key==='infoQ'||last?.key==='set_trust';
@@ -123,7 +124,7 @@ function renderQuestion(model){
   }).join('')+'</div></div>';
  }
  const prevBox=q.previous?'<div class="reuse-box"><span>إجابتكم السابقة عن «'+esc(q.previous.label)+'»: '+esc(q.previous.answer.map(v=>(q.a.find(o=>o[0]===v)||[v,v])[1]).join('، '))+'</span><span><button type="button" class="btn-outline" data-action="reuse"'+(reuseOk?'':' disabled')+'>تنطبق الإجابة نفسها هنا</button></span></div>':'';
- const textLabel=q.key==='effects'?'صفوا الأثر الآخر (اختياري)':q.key==='otherKind'?'صفوا ما تلاحظونه باختصار (اختياري)':'وضّحوا باختصار ما تقصدونه (اختياري)';
+ const textLabel=q.key==='effects'?'صفوا الأثر الآخر (اختياري)':q.key==='unclear'?'صفوا الموقف الآخر (اختياري)':q.key==='otherKind'?'صفوا ما تلاحظونه باختصار (اختياري)':'وضّحوا باختصار ما تقصدونه (اختياري)';
  const textBox=showText?'<div class="extra-text"><label for="extra-text">'+textLabel+'</label><span class="hint" id="text-hint">تجنّبوا الأسماء والمعلومات الحساسة. سيظهر الوصف في الخلاصة.</span><textarea id="extra-text" aria-describedby="text-hint" maxlength="140" rows="2" placeholder="١٤٠ حرفًا كحدّ أقصى">'+esc(state.ui.text)+'</textarea></div>':'';
  const errBox=state.error?'<div class="warn" id="form-error" role="alert" tabindex="-1">'+esc(state.error)+'</div>':'';
  const editHint=state.editing&&state.history.length===state.editing.index&&state.editing.original.length>state.history.length+1?
