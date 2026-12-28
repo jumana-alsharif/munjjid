@@ -88,8 +88,12 @@ const otherOptions={
  complaintQ:['4'],trustQ:['4'],payStep:['6','4'],buyQ:['7'],resourcesQ:['4'],infoQ:['8'],systemQ:['7'],
  reportQ:['6'],continuityQ:['7']
 }
+function detailGuard(key,answer){
+ if(key==='infoQ'&&answer.includes('7'))return 'protect'
+ if(key==='set_trust'&&intersects(answer,'blame','speak','silence'))return 'sensitive'
+}
 function allowsText(key,answer,safety){
- if(safety.length)return false
+ if(safety.length||detailGuard(key,answer))return false
  if(key==='effects')return answer.includes('other')
  if(key==='otherKind')return !answer.includes('4')
  return (otherOptions[key]||[]).some(v=>answer.includes(v))
@@ -134,6 +138,8 @@ function read(seq){
   const parked=q.parkable?uniq((incoming.parked||[]).filter(k=>answer.includes(k)&&I[topicFor(key,k)])):[]
   if(parked.length<answer.length)parked.forEach(k=>postponed.add(topicFor(key,k)))
   const extraText=(incoming.text||'').trim().slice(0,140)
+  const guard=detailGuard(key,answer)
+  if(guard)flag(guard)
   const details={id,key,t:q.t,parked,issue:x?.key||'',nav:q.menu?uniq(q.a.map(([k])=>I[k]?.cat).filter(k=>k&&!['res','misc'].includes(k))).length:0,section:scopeStage,who:q.who,answer,labels,shown,choices:q.a.length,menu:!!q.menu,deferred:!answer.length,reused:!!(q.previous&&incoming.reuse&&answer.join()===q.previous.answer.join())}
   if(extraText&&allowsText(key,answer,result.safety)){details.text=extraText;if(x&&!x.wording)x.wording=extraText}
   hist.push(details)
@@ -613,8 +619,7 @@ function read(seq){
    const goals=has('miss')?'known':ask('goals')[0]
    const proof=ask('goalCheck',null,goals==='5'?D.noGoals:{})[0]
    result.goals=hist.filter(h=>['goals','goalCheck'].includes(h.key)).map(h=>({title:h.key==='goals'?'أهداف الفترة':goals==='5'?'متابعة التقدّم':'التحقّق من الأهداف',label:h.labels[0]}))
-   const good=ask('strength')
-   if(!intersects(good,'7','8')){const last=hist.at(-1);result.positive=last.labels.map((label,i)=>last.answer[i]==='6'&&last.text?last.text:label)}
+   ask('strength')
    const except=menuItems.filter(id=>has(id)||id==='uncertain'&&hist.some(h=>h.key==='unclear'))
    const buckets=ask('generalMenu',null,{a:Q.generalMenu.a.filter(([id])=>!except.includes(id)).map(a=>a[0]==='nothing'&&result.selected.length?['nothing','لم نجد موضوعًا إضافيًا نريد مراجعته.']:a),t:result.selected.length?'هل هناك موضوع آخر تودّون فهمه أو تحسينه؟':Q.generalMenu.t})
    if(!intersects(buckets,'nothing','unsureGeneral')){
@@ -696,7 +701,6 @@ function read(seq){
      const effectChoices=Q.effects.a.map(o=>delayed&&o[0]==='delay'?['delay','تأخّر إنجاز عمل آخر أو تقديم خدمة أخرى.']:o)
      const note=currentIssues.length>1?'اختاروا ما لاحظتموه، دون الحاجة إلى ربط كل أثر بموضوع بعينه.':''
      const eff=ask('effects',null,{a:effectChoices,note})
-     result.effects=hist.at(-1).labels.map((label,i)=>eff[i]==='other'&&hist.at(-1).text?hist.at(-1).text:label)
      for(const x of currentIssues.filter(x=>x.condition==='priority')){
        if(eff.includes('none'))stop(x,'none','حُسم ترتيب الأولويات ولم يظهر أثر إضافي.')
        else if(eff.includes('unknown')||currentIssues.length>1){
@@ -739,6 +743,14 @@ function read(seq){
     for(const step of hist)delete step.text
     for(const issue of issues){delete issue.wording;for(const a of issue.answers||[])delete a.text}
  }
+ // Build the displayed lists from the redacted history. Selecting a sensitive
+ // subject later must also hide free text entered in the general review.
+ const strengths=hist.find(h=>h.key==='strength')
+ if(strengths&&!intersects(strengths.answer,'7','8')){
+   result.positive=strengths.labels.map((label,i)=>strengths.answer[i]==='6'?strengths.text:label).filter(Boolean)
+ }
+ const effects=hist.find(h=>h.key==='effects')
+ if(effects)result.effects=effects.labels.map((label,i)=>effects.answer[i]==='other'&&effects.text?effects.text:label)
  for(const x of issues){
     if(['none','out','later','ask'].includes(x.state)){x.main=[];x.verify=[]}
     x.main=uniq(x.main).filter(t=>!D.support.includes(t))
@@ -827,7 +839,7 @@ function summary(m,team={}){
    'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'
  return {group,listed,intro,positive:m.positive,context:uniq(notes),effects:m.effects,safety:m.safety.map(s=>D.safeguards[s])}
 }
-return {read,valid,toggle,submit,decision,describe,summary,allowsText}
+return {read,valid,toggle,submit,decision,describe,summary,allowsText,detailGuard}
 })();
 globalThis.MunjidFlow=Flow;
 })();

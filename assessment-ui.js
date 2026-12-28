@@ -83,6 +83,7 @@ function renderQuestion(model){
  const valid=Flow.valid(q,selected)&&!allParked;
  const reuseOk=!!(q.previous&&Flow.valid(q,q.previous.answer));
  const showText=Flow.allowsText(q.key,selected,model.safety);
+ const blockedText=!showText&&(Flow.detailGuard(q.key,selected)||Flow.allowsText(q.key,selected,[]));
  const hints=[];
  const last=model.hist.at(-1);
  const firstNotice=last?.menu||last?.key==='infoQ'||last?.key==='set_trust';
@@ -119,7 +120,8 @@ function renderQuestion(model){
   safeguards.map(note=>'<div class="warn">'+esc(note)+'</div>').join('')+
   (q.note?'<div class="notice">'+esc(q.note)+'</div>':'')+
   (hints.length?'<p class="hint">'+esc(hints.join(' '))+'</p>':'')+
-  prevBox+opts+undoBox+parkBox+textBox+errBox+
+  prevBox+opts+undoBox+parkBox+textBox+
+  (blockedText?'<p class="hint" role="status">لحماية الخصوصية، نكتفي بالاختيارات ونحجب الأوصاف المكتوبة عن الخلاصة والطباعة.</p>':'')+errBox+
   (allParked?'<div class="warn" role="status">للمتابعة، ألغوا تأجيل أحد الموضوعات أو اختاروا موضوعًا آخر.</div>':'')+
   (pin?'<div class="choice-bar">'+submit+
     (parkBox?'<button type="button" class="btn-link" data-action="review-selection">مراجعة الاختيارات</button>':'')+

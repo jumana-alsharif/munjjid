@@ -450,3 +450,52 @@ test('نقاط القوة تفصل بين العناصر ولا تجعل الم�
   const only=visit(['start','general'],['goals','2'],['goalCheck','2'],['strength','2'],['generalMenu','nothing'],['growth','6'])
   assert.deepEqual(only.summary.positive,['تعاون الفريق.'])
 })
+
+test('يُحجب وصف نقطة القوة مع الموضوع الحساس اللاحق دون حذف الخيارات الأخرى أو الأصل عند الرجوع', () => {
+  const marker='نص لنقطة قوة خاصة'
+  const general=[['start','general'],['goals','1'],['goalCheck','1'],['strength',['2','6'],{text:marker}]]
+  for (const [id,rest] of [
+    ['privacy',[['privacy/scope','study'],['privacy/privacyQ','1']]],
+    ['compliance',[['compliance/scope','study']]],
+    ['set_safe',[['set_safe/set_safe','prep']]],
+    ['info',[study,['info/infoQ','7'],['privacy/privacyQ','1']]],
+    ['set_trust',[study,['set_trust/set_trust','speak']]]
+  ]) {
+    const {model,summary,history}=visit(...general,['generalMenu',id],...rest,['growth','6'])
+    assert.ok(model.hiddenDescription,id)
+    assert.ok(!JSON.stringify([model,summary]).includes(marker),id)
+    assert.deepEqual(summary.positive,['تعاون الفريق.'],id)
+    assert.ok(flow.read(history.slice(0,4)).positive.includes(marker))
+  }
+  const p=page()
+  for(const v of ['general','1','1'])p.answer(v)
+  p.choose('2');p.choose('6');p.type(marker);p.answer()
+  for(const v of ['privacy','study','1','6'])p.answer(v)
+  assert.match(p.html,/حجبنا الوصف/)
+  assert.ok(!p.html.includes(marker))
+  p.click('edit-answer','3')
+  assert.ok(p.html.includes(marker))
+  p.click('cancel-edit')
+  assert.ok(!p.html.includes(marker))
+})
+
+test('يحجب اختيار موضوع حساس ضمن التفاصيل الحقل الحر فورًا حتى قبل المتابعة', () => {
+  for(const [topic,other,flag] of [['info','8','7'],['set_trust','trustOther','blame'],['set_trust','trustOther','silence'],['set_trust','trustOther','speak']]){
+    const p=page()
+    p.answer('focus');p.answer(topic);p.answer('study')
+    p.choose(other);p.type('اسم للتجربة');p.choose(flag)
+    assert.ok(!p.html.includes('id="extra-text"'),flag)
+    assert.match(p.html,/لحماية الخصوصية/)
+    p.choose(flag)
+    assert.ok(p.html.includes('اسم للتجربة'))
+    p.choose(flag);p.answer()
+    assert.ok(!p.html.includes('اسم للتجربة'))
+  }
+})
+
+test('تبدأ حماية الملاحظات الحساسة قبل السؤال المتابع عن اختلاف المعاملة', () => {
+  const {model,next}=visit(...focus('set_trust'),study,['set_trust/set_trust',['fair','blame']])
+  assert.equal(next.key,'fairArea')
+  assert.ok(model.safety.includes('sensitive'))
+  assert.equal(flow.allowsText(next.key,['other'],model.safety),false)
+})
