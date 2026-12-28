@@ -660,7 +660,7 @@ function read(seq){
      alerts.push('لم تتّضح بعض معلومات الأهداف. لا نعتبر ذلك دليل نجاح أو إخفاق.')
      result.unknownGoals=true
    }
-   if(buckets.includes('unsureGeneral')||result.unknownGoals&&!issues.some(viable)&&!issues.length){
+   if(buckets.includes('unsureGeneral')){
      const a=item('wideUnknown','لم يتّضح بعد ما يشغل الجهة.','explore')
      clarify(a,'يفيد استيضاح ما يشغل الجهة إذا رغبت في مواصلة التقييم.');add(a)
    }
@@ -818,6 +818,7 @@ function checkFor(x){
  if(['unknownState','problemSignal','wideUnknown'].includes(topic))
    return 'فكّروا في آخر مرة سار فيها العمل على غير المتوقع. ما الذي كنتم تنتظرونه وما الذي حدث؟'
  if(topic==='vol'){
+   if(answered('volQ','schedule')&&answered('volQ','6'))return 'عند الدعوة للمشاركة مجدّدًا، متى يعرف المتطوّعون الموعد النهائي وهل تتاح لهم فرصة تأكيد العودة؟'
    if(answered('volQ','schedule'))return 'متى يصل إشعار تغيير الموعد، وهل يتيح للمتطوّعين تأكيد المشاركة أو الاعتذار؟'
    if(answered('volQ','7')&&x.mode==='risk')return 'كم متطوّعًا تحتاج كل فترة مقبلة وكم منهم أكّد المشاركة؟'
    if(answered('volQ','6')&&!answered('volQ','5'))return 'بعد إتمام الفرصة، كيف تصل الدعوة التالية للمتطوّعين وكيف تعرفون من يرغب في العودة؟'
@@ -827,6 +828,8 @@ function checkFor(x){
  if(topic==='fund'&&answered('fundQ','5'))return 'أيّ الأنشطة تحتاج إلى قرار مبكر إذا تأخّر تجديد التمويل؟'
  if(topic==='approval'){
    if(answered('waitQ','1'))return 'أين يمكن لصاحب الطلب معرفة مَن يملك صلاحية اعتماده؟'
+   if(answered('refer','2'))return 'أين انتظر الطلب قبل الإحالة إلى البديل، ومن كان يتابع وصوله؟'
+   if(answered('refer','3'))return 'بعد وصول الطلب إلى البديل، في أيّ خطوة استمر الانتظار حتى انقضت المهلة؟'
    if(answered('refer','1'))return 'هل كان الطلب يحتاج إلى قرار قبل عودة المسؤول؟'
    if(answered('waitQ','2'))return 'كيف ينتقل الطلب إلى مَن يملك صلاحية الاعتماد عند غياب المسؤول؟'
  }
@@ -915,7 +918,8 @@ function summary(m,team={}){
  const notes=(m.goals||[]).map(y=>y.title+' · '+y.label)
  const growthNo=Q.growth.a.find(o=>o[0]==='6')?.[1],growthUnknown=Q.growth.a.find(o=>o[0]==='7')?.[1]
  if(m.context.length&&!m.context.includes(growthNo))notes.push(...m.context.map(v=>v===growthUnknown?'لم نتمكّن من وصف طريقة العمل الحالية.':v))
- const intro=group.length?'':m.goalObservation||m.openContext?
+ const intro=group.length?'':m.unknownGoals?
+   'اخترتم الاكتفاء بنظرة عامة. المعلومات المتاحة عن الأهداف أو متابعتها لا تكفي للحكم على النتائج.':m.goalObservation||m.openContext?
    'لم تختاروا موضوعًا لمراجعته. تظهر ملاحظاتكم أدناه، ويمكنكم تعديل اختياراتكم إذا أردتم التوسّع في أحدها.':
    'بناءً على إجاباتكم، لم تظهر مؤشرات واضحة تستدعي إجراء تشخيص أعمق في الوقت الحالي. يمكنكم إعادة التقييم مستقبلًا عند حدوث تغيّرات في منظمتكم.'
  return {group,listed,intro,positive:m.positive,context:uniq(notes),effects:m.effects,safety:m.safety.map(s=>D.safeguards[s])}

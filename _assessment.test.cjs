@@ -682,3 +682,51 @@ test('اقتراحات الخلاصة لا تعتمد على أسماء أشخا
     }
   }
 })
+
+test('تتاح نظرة عامة دون افتعال مشكلة أو تشخيص أو نفي للحاجة', () => {
+  const open=visit(['start','general'],['goals','5'])
+  assert.ok(open.next.a.some(([,label])=>label.includes('اليومي')))
+  const before=visit(['start','general'],['goals','5'],['goalCheck','daily'],['strength','2'])
+  assert.match(before.next.a.find(([id])=>id==='nothing')[1],/نكتفي/)
+  const {model,summary}=visit(['start','general'],['goals','5'],['goalCheck','daily'],['strength','2'],['generalMenu','nothing'],['growth','6'])
+  assert.ok(model.done)
+  assert.deepEqual(summary.listed,[])
+  assert.match(summary.context.join(' '),/اليومي/)
+  assert.doesNotMatch(summary.intro,/تشخيص أعمق|حاجة|لقاء/)
+  const limited=visit(['start','general'],['goals','4'],['goalCheck','4'],['strength','7'],['generalMenu','nothing'],['growth','7'])
+  assert.ok(limited.model.done)
+  assert.equal(limited.summary.listed.length,0)
+  assert.match(limited.summary.intro,/المعلومات/)
+})
+
+test('ترتبط مراجعة التطوع بعدم العودة وتغيّر الموعد معًا دون افتراض أنه السبب', () => {
+  const {summary,next}=visit(...focus('vol'),study,['vol/volQ',['6','schedule']],['extend','no'])
+  assert.match(next.note,/عمومًا/)
+  assert.match(summary.listed[0].check,/الدعوة|العودة/)
+  assert.match(summary.listed[0].check,/الموعد|المواعيد/)
+  assert.doesNotMatch(summary.listed[0].check,/بسبب|السبب/)
+})
+
+test('الخيارات الستة للإحالة لا تحوّل تأخّر الإحالة إلى تأخّر القرار', () => {
+  const ready=[...absentApprover,noEffects,['approval/approver','1']]
+  const prompt=visit(...ready).next
+  assert.equal(prompt.a.length,6)
+  const {summary}=visit(...ready,['approval/refer','2'],['roles','6'])
+  const row=summary.listed[0]
+  assert.match(row.check,/قبل الإحالة|قبل أن يصل/)
+  assert.match(row.facts.join(' '),/تأخّر الإحالة|متأخرًا/)
+  assert.doesNotMatch(row.facts.join(' '),/تجاوز.*مهلة|صدر القرار|تأخّر القرار/)
+  assert.match(visit(...ready,['approval/refer','3'],['roles','6']).summary.listed[0].check,/بعد/)
+})
+
+test('الرجوع أثناء التعديل ثم تغيير إجابة أسبق لا يستعيد موضوعات أُزيلت', () => {
+  const p=page()
+  for(const v of ['focus','miss','study','2','no','6','none'])p.answer(v)
+  p.click('edit-answer','2');p.click('back')
+  p.choose('miss');p.answer('decline');p.answer('study')
+  assert.ok(p.html.includes(data.qs.resultFocus.t))
+  assert.ok(p.html.includes(data.inventory.decline.tx))
+  assert.ok(!p.html.includes(data.inventory.miss.tx))
+  p.click('cancel-edit')
+  assert.ok(p.html.includes(data.inventory.miss.tx))
+})

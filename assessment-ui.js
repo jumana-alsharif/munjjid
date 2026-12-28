@@ -230,7 +230,7 @@ function submitCurrent(mode){
   }
   if(state.editing){
    const {original,index}=state.editing;
-   if(hist.length===index+1&&sameResponse(hist[index],original[index]))hist=original;
+   if(hist.length===index+1&&hist.every((step,i)=>sameResponse(step,original[i])))hist=original;
    if(hist===original||Flow.read(hist).done)state.editing=null;
   }
   state.history=hist;resetUi();state.focus=true;state.scroll=true;render();
