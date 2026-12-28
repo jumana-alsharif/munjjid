@@ -150,7 +150,7 @@ function read(seq){
  function ask(key,x=null,config={}){
   const proto=Q[key]
   if(!proto)throw Error('missing '+key)
-  const id=(x?x.key+'/':'')+key
+  const id=config.id||(x?x.key+'/':'')+key
   const q={...proto,...config,id,key,section:scopeStage,who:x?.tx||'',defer:!!x&&isMany&&!config.lock,issue:x?.key||''}
   q.parkable=!!q.menu||key==='unclear'
   if(q.menu&&config.filter)q.a=proto.a.filter(([k])=>!config.filter.includes(k))
@@ -179,7 +179,7 @@ function read(seq){
     if(details.skipped.length&&answer.includes('none'))details.labels=[D.remainingStrengths]
     result.strengths=strengthProfile(answer,details.skipped)
   }
-  if(key==='strength'||key==='menu')details.expand=!!incoming.expand
+  if(key==='strength'||q.menu)details.expand=!!incoming.expand
   if(q.parkable&&incoming.study)details.study=true
   hist.push(details)
   if(!answer.length)throw skip
@@ -699,12 +699,22 @@ function read(seq){
    const proof=ask('goalCheck',null,goals==='5'?D.noGoals:{})[0]
    result.goals=hist.filter(h=>['goals','goalCheck'].includes(h.key)).map(h=>({title:h.key==='goals'?'أهداف الفترة':goals==='5'?'متابعة التقدّم':'التحقّق من الأهداف',label:h.labels[0]}))
    ask('strength')
-   if(hist.at(-1).expand){
+   // Each explicit addition from the dashboard is a new selection. In
+   // particular, do not overwrite an earlier situation found via "unclear".
+   let more=hist.at(-1).expand,round=0
+   while(more){
      const except=menuItems.filter(id=>has(id)||id==='uncertain'&&hist.some(h=>h.key==='unclear'))
-     const buckets=ask('generalMenu',null,{filter:except})
+     if(except.length===menuItems.length)break
+     const config=round?{id:'generalMenu/'+(round+1),t:'ما المحاور الأخرى التي تودّون تفصيلها؟'}:{}
+     const buckets=ask('generalMenu',null,{...config,filter:except})
+     more=hist.at(-1).expand
      scopeStage='تفاصيل موضوعات المراجعة'
+     // A previous execution-only request need not apply to a new subject.
+     if(round&&need==='execute')need='mixed'
      processSelection(buckets,true)
+     round++
    }
+   result.canAdd=menuItems.some(id=>!has(id)&&(id!=='uncertain'||!hist.some(h=>h.key==='unclear')))
    // A general answer about targets is context, not an extra request for diagnosis.
    result.goalObservation=['2','3','5'].includes(goals)||proof==='3'
    if(result.goalObservation&&!['miss','decline','measure','metric'].some(has)){
@@ -863,7 +873,7 @@ function submit(seq,answer,extra={}){
  const parked=q.parkable&&extra.parked?uniq(extra.parked):[]
  if(parked.length&&(parked.length>=answer.length||parked.some(k=>!answer.includes(k)||!I[topicFor(q.key,k)])))throw Error('اختاروا موضوعًا واحدًا على الأقل لمراجعته الآن.')
  const step={id:q.id,parked,text:'',answer:answer.slice(),defer:!!extra.defer,reuse:!!extra.reuse,shown:seen}
- if(q.key==='strength'||q.key==='menu')step.expand=!!extra.expand
+ if(q.key==='strength'||q.menu)step.expand=!!extra.expand
  if(extra.study){
    if(!q.parkable||read(seq.concat(step)).next?.key!=='intent')throw Error('لا يمكن تجاوز توضيح المطلوب هنا.')
    step.study=true

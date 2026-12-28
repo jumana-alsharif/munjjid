@@ -110,6 +110,7 @@ function skipAxis(){
  if(!currentAxis()||state.ui.answer.some(id=>I[id]?.cat===currentAxis()))return;
  state.ui.axes=axes.filter((_,i)=>i!==page);
  if(page<state.ui.axes.length)return moveAxis(page);
+ if(!state.ui.answer.length&&atAddedMenu())return cancelEdit();
  if(state.ui.answer.length&&state.ui.answer.some(id=>!state.ui.parked.includes(id))){
    state.ui.page=page-1;
    return submitCurrent('submit');
@@ -265,7 +266,7 @@ function renderBoard(board,model){
  }).join('');
  const panels=board.cards.map(card=>{
    const available=model.general&&D.qs.menu.a.some(([id])=>I[id]?.cat===card.id&&!model.selected.includes(id)&&I[id].cat!=='misc');
-   const action=available?'<button type="button" class="btn-outline no-print" data-action="expand-summary" data-id="'+card.id+'">مراجعة تفاصيل هذا المحور</button>':'';
+   const action=available?'<button type="button" class="btn-outline no-print" data-action="expand-summary" data-id="'+card.id+'">إضافة تفاصيل لهذا المحور</button>':'';
    return '<section class="axis-details signal-'+card.status+'" id="panel-'+card.id+'" aria-labelledby="title-'+card.id+'"'+(state.card===card.id?'':' hidden')+'>'+
     '<div class="between"><h3 tabindex="-1" id="title-'+card.id+'">'+esc(card.title)+'</h3><button type="button" class="btn-link no-print" data-action="close-card" data-id="'+card.id+'">إغلاق</button></div>'+
     card.items.map(renderItem).join('')+action+'</section>';
@@ -299,7 +300,7 @@ function renderSummary(model){
  const safety=s.safety.map(w=>'<div class="warn"><strong>تنبيه حماية</strong> '+esc(w)+'</div>').join('');
  const effects=s.effects.length?'<section class="effect-strip"><h3>الأثر العام</h3><div class="row">'+s.effects.map(e=>tag(e)).join('')+'</div></section>':'';
  const context=board.context.length?'<details class="context-box"><summary>ملاحظات من إجاباتكم</summary><ul>'+board.context.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul></details>':'';
- const expand=model.general||model.canExpand?'<button type="button" class="btn-outline no-print" data-action="expand-summary">'+
+ const expand=(model.general?model.canAdd:model.canExpand)?'<button type="button" class="btn-outline no-print" data-action="expand-summary">'+
   (model.general?'اختيار محاور للتفصيل':'إضافة مراجعة عامة')+'</button>':'';
  return '<article class="q-card summary-card">'+
 
@@ -338,6 +339,15 @@ function beginEdit(index,kind='answer'){
 function comparable(step){
  return [step.id,step.answer,step.parked,step.defer,!!step.study];
 }
+// The scope of a reported effect only changes with actual difficulties or
+// a changed effect. A new precaution, skipped area or copy edit is independent.
+function effectContext(model){
+ const current=model.issues.filter(x=>x.mode==='now'&&!['later','out','none'].includes(x.state));
+ return JSON.stringify([
+   current.map(x=>[x.key,x.tx,x.delay,x.rolesKnown,x.extraEffort,x.answers.map(h=>[h.key,h.answer])]),
+   model.hist.find(h=>h.key==='effects')?.answer
+ ]);
+}
 function replayUnchanged(hist){
  const edit=state.editing;
  if(!edit)return hist;
@@ -368,8 +378,7 @@ function replayUnchanged(hist){
      reuse=same(hist.filter(belongs),old.filter(belongs));
    }
    if(['effects','approver','refer','roles'].includes(q.key)){
-     const relevant=list=>list.filter(h=>!['goals','goalCheck','strength'].includes(h.id));
-     reuse=same(relevant(hist),relevant(old));
+     reuse=effectContext(model)===effectContext(Flow.read(old));
    }
    if(!reuse)break;
    const next=hist.concat(prior),replayed=Flow.read(next);
@@ -378,23 +387,27 @@ function replayUnchanged(hist){
  }
  return hist;
 }
+function atAddedMenu(){
+ return state.editing?.kind==='expand'&&state.history.length===state.editing.menuAt;
+}
+function cancelEdit(){
+ state.history=state.editing.original;state.editing=null;
+ resetUi();newScreen();
+}
 function expandSummary(cat){
  const model=currentModel();
  if(!model.done)return;
  const key=model.general?'strength':'menu';
- const index=state.history.findIndex(x=>x.id===key);
+ const index=model.hist.findLastIndex(x=>x.key===key||model.general&&x.key==='generalMenu');
  if(index<0)return;
  beginEdit(index,'expand');
  const changed=state.history.slice(0,index).concat({...state.history[index],expand:true});
  resetUi();
- if(model.general){
-   state.history=changed;
-   const prev=state.editing.original.find(step=>step.id==='generalMenu');
-   if(prev){state.ui.answer=prev.answer.slice();state.ui.parked=prev.parked.slice()}
-   const q=currentModel().next;
-   if(cat&&q?.menu&&axisItems(q,cat).length){state.ui.axes=[cat];state.ui.page=0}
- }else{
-   state.history=replayUnchanged(changed);
+ state.history=replayUnchanged(changed);
+ const q=currentModel().next;
+ if(q?.menu){
+   state.editing.menuAt=state.history.length;
+   if(cat&&axisItems(q,cat).length){state.ui.axes=[cat];state.ui.page=0}
  }
  newScreen();
 }
@@ -562,13 +575,10 @@ document.addEventListener('click',e=>{
   beginEdit(index);
   restoreStep(index);return;
  }
- if(action==='cancel-edit'&&state.editing){
-  state.history=state.editing.original;state.editing=null;
-  resetUi();newScreen();
-  return;
- }
+ if(action==='cancel-edit'&&state.editing){cancelEdit();return}
  if(action==='back'){
   if(currentAxis()){moveAxis(state.ui.page-1);return}
+  if(atAddedMenu()){cancelEdit();return}
   restoreStep(state.history.length-1);return;
  }
  if(action==='restart'){state.history=[];state.editing=null;resetUi();state.focus=true;state.scroll=true;render();return}
