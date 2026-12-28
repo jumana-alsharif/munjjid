@@ -84,23 +84,36 @@ const topicFor=(key,value)=>key==='unclear'?(D.wideNames[value]||value):value
 const normalizeSearch=text=>text.normalize('NFKC').toLowerCase()
  .replace(/[\u0640\u064b-\u065f\u0670]/g,'').replace(/[أإآٱ]/g,'ا').replace(/[ىئ]/g,'ي').replace(/ة/g,'ه')
  .replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+// Match whole words and typed prefixes. A word such as "جودة" must
+// never match the middle of "موجودة". Fold articles on both sides.
+const searchWords=text=>normalizeSearch(text).split(' ')
+ .map(word=>word.replace(/^(?:و?ال|و?لل)(?=..)/,''))
+const fillers=new Set(['ما','في','مع','من','لا','عن','علي','عند','ولا','لم','مو','ابغي','نبغي','عندنا','فيه'])
 const searchIndex=new Map(Q.menu.a.map(([id,label])=>{
  const follow=Q[I[id].q]?.a.map(([,text])=>text).join(' ')||''
- return [id,[label,D.topicTerms[id]||'',follow].map(normalizeSearch)]
+ return [id,[label,D.topicTerms[id]||'',follow].map(searchWords)]
 }))
 function findTopics(q,query){
- const here=normalizeSearch(query)
- if(!q.menu||!here)return []
- const words=here.split(' ').map(term=>term.length>4?term.replace(/^(?:و?ال)/,''):term)
- const meaningful=words.filter(t=>t.length>1&&!['ما','في','مع','من','لا','عن','علي','عند','ولا'].includes(t))
- const terms=meaningful.length?meaningful:words
- return q.a.flatMap(([id,label])=>{
+ if(!q.menu)return []
+ const terms=uniq(searchWords(query).filter(t=>t.length>1&&!fillers.has(t)))
+ if(!terms.length)return []
+ const matches=q.a.flatMap(([id,label])=>{
    if(!searchIndex.has(id)||q.solo.includes(id)||id==='extra')return []
    const parts=searchIndex.get(id)
-   const ranks=terms.map(t=>parts.findIndex(part=>part.includes(t)))
-   if(ranks.includes(-1))return []
-   return [{id,label,rank:ranks.reduce((a,b)=>a+b,0)}]
- }).sort((a,b)=>a.rank-b.rank)
+   let rank=0,partial=false
+   for(const word of terms){
+     const exact=parts.findIndex(words=>words.includes(word))
+     if(exact>=0){rank+=exact;continue}
+     const prefix=parts.findIndex(words=>words.some(token=>token.startsWith(word)))
+     if(prefix<0)return []
+     partial=true
+     rank+=parts.length+prefix
+   }
+   return [{id,label,rank,partial}]
+ })
+ // Prefer complete words. Prefix matching is a fallback for incomplete input.
+ const complete=matches.filter(m=>!m.partial)
+ return (complete.length?complete:matches).sort((a,b)=>a.rank-b.rank)
 }
 const otherOptions={
  unclear:['other'],strength:['6'],risk:['5'],waitQ:['5'],direction:['4'],board:['6'],resultFocus:['5'],set_time:['timeOther'],

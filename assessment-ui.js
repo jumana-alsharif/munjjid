@@ -76,7 +76,7 @@ function menuResults(q){
   const hits=Flow.findTopics(q,state.query);
   const matches=hits.length?hits.map(({id,label})=>optionHTML(q,id,label)).join(''):
     q.a.filter(([id])=>['uncertain','extra'].includes(id)).map(([id,label])=>optionHTML(q,id,label)).join('');
-  return '<div class="between"><p class="hint" role="status">'+(hits.length?'موضوعات مطابقة · '+ar(hits.length):'لم نجد موضوعًا بهذه الكلمات. جرّبوا كلمة أقصر.')+'</p>'+
+  return '<div class="between"><p class="hint" role="status">'+(hits.length?'موضوعات مطابقة · '+ar(hits.length):'لم نجد موضوعًا مطابقًا. جرّبوا كلمة واحدة أو ارجعوا للمحاور.')+'</p>'+
     '<button type="button" class="btn-link" data-action="clear-search">عرض المحاور</button></div>'+
     '<div class="options two-col">'+matches+'</div>';
  }

@@ -1364,3 +1364,26 @@ test('تظهر الإشارات الأخرى بمعناها، وينتقل سؤ�
   assert.match(p.html,/class="next-step"/)
   assert.match(p.html,/class="check-question no-print"/)
 })
+
+test('يراعي البحث كلمات الزائر الدارجة وحدود الكلمات العربية ويقترح ولا يقرّر عنه',()=>{
+  const samples=[
+    ['جودة العمل','performance'],['جودة الخدمة','fit'],['تتكرّر نفس الأخطاء','repeat'],
+    ['عدم وضوح المسؤوليات','ownership'],['مدة الانتظار','approval'],['ما نعرف مين المسؤول','ownership'],['ما أعرف من يوافق','approval'],['تأخر رد المدير','approval'],
+    ['المهام تتأخر','lateTask'],['المهام المتأخرة','lateTask'],['كل شي عند المدير','delegate'],
+    ['ما عندنا بديل','continuity'],['تَعَطّلت المعاملات','track'],['طلبات معلقة','track'],
+    ['توزيع الشغل','set_time'],['زيادة الضغط','set_time'],['الاحتراق الوظيفي','set_time'],
+    ['قلة المتطوعين','vol'],['الدوران الوظيفي','keep'],['نخاف نخسر موظفين','retentionRisk'],
+    ['الربحية','decline'],['إيرادات','decline'],['مستحقات متأخرة','pay'],['سداد الديون','pay'],
+    ['المعلومات متضاربة','info'],['الوثائق','info'],['نخاف فقدان العملاء','confidence']
+  ]
+  for(const [term,key] of samples){
+    const hits=flow.findTopics(data.qs.menu,term)
+    assert.ok(hits.slice(0,3).some(x=>x.id===key),term+' ➜ '+hits.map(m=>m.id))
+  }
+  assert.ok(!flow.findTopics(data.qs.menu,'جودة العمل').some(x=>['facility','fit'].includes(x.id)))
+  assert.ok(flow.findTopics(data.qs.menu,'المتطوّ').some(x=>x.id==='vol'))
+  assert.ok(!flow.findTopics(data.qs.menu,'وقت الانتظار').some(x=>x.id==='buy'))
+  const p=page();p.answer('focus');p.search('المهام تتأخر')
+  assert.ok(p.html.includes('data-id="lateTask" aria-pressed="false"'))
+  assert.ok(p.html.includes('data-action="submit" disabled'))
+})
