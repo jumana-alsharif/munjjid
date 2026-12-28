@@ -844,3 +844,28 @@ test('يتمايز التأخّر في تجهيز الجهاز عن تأخّر �
   assert.deepEqual(skill.model.issues[0].main,[])
   assert.ok(!skill.model.issues[0].verify.includes(39))
 })
+
+test('يفرّق وصف المسؤوليات بين ما لاحظه الفريق وما يجهله المجيب شخصيًا', () => {
+  const steps=[...focus('onboard'),study,['onboard/startQ','2'],...finish,noEffects]
+  const q=visit(...steps).next
+  for(const key of [q,data.qs.roleDetail]){
+    assert.match(key.a.find(([v])=>v==='5')[1],/للفريق/)
+    assert.match(key.a.at(-1)[1],/لا أعرف|لا أملك|ليست لديّ/)
+    assert.match(key.note,/شخصي|معلومات/)
+  }
+  const unknown=visit(...steps,['roles','7'])
+  assert.deepEqual(unknown.summary.listed.map(r=>r.key),['onboard'])
+  assert.match(unknown.summary.listed[0].check,/صلاحيات/)
+  assert.doesNotMatch(unknown.summary.listed[0].check,/الأجهزة/)
+  const known=visit(...steps,['roles','5'])
+  assert.match(known.summary.listed.find(x=>x.key==='roleSignal').check,/صلاحية/)
+  assert.match(visit(...focus('ownership'),study,['ownership/roleDetail','5']).summary.listed[0].check,/صلاحية/)
+  assert.match(data.qs.skillsQ.a.find(([v])=>v==='3')[1],/النظام/)
+})
+
+test('يتعلّق سؤال المسؤولية بالموقف الموصوف تحديدًا',()=>{
+  for(const [value,match] of [['1',/إسناد|كلّف/],['2',/التنفيذ|إنجاز/],['3',/تنتقل|تسليم/],['4',/تكرار|مرّتين/],['5',/صلاحية/]]){
+    const {summary}=visit(...focus('lateTask'),study,...finish,noEffects,['roles',value])
+    assert.match(summary.listed.find(x=>x.key==='roleSignal').check,match)
+  }
+})

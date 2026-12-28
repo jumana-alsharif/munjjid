@@ -866,7 +866,19 @@ function checkFor(x){
    if(answered('costQ','rate'))return 'هل تغيّرت طريقة الشراء أو الكمية المستخدمة في كل طلب، أم تغيّرت الأسعار فقط؟'
    if(answered('costQ','volume'))return 'هل ارتفعت تكلفة الطلب الواحد أيضًا أم زاد الإجمالي مع عدد الطلبات؟'
  }
- if(topic==='onboard'&&answered('startQ','2','hardware'))return 'متى طُلب تجهيز ما يحتاجه الموظّف، ومتى أصبح متاحًا مقارنة بموعد أول مهمة؟'
+ if(topic==='onboard'&&answered('startQ','2','hardware')){
+   if(!answered('startQ','hardware'))return 'متى طُلبت صلاحيات الدخول ومتى تمكّن الموظّف من استخدام النظام مقارنة بموعد أول مهمة؟'
+   if(!answered('startQ','2'))return 'متى طُلب تجهيز الأدوات، ومتى تسلّمها الموظّف مقارنة بموعد أول مهمة؟'
+   return 'متى توفّرت الأجهزة وصلاحيات الدخول، وأيّهما كان الموظّف ينتظره لبدء أول مهمة؟'
+ }
+ if(topic==='ownership'||topic==='roleSignal'){
+   const key=topic==='ownership'?'roleDetail':'roles'
+   if(answered(key,'5'))return 'عندما احتاج الفريق إلى قرار، أين كان يمكنه معرفة مَن يملك صلاحية اتّخاذه؟'
+   if(answered(key,'1'))return 'عند بدء العمل، كيف يتأكّد الفريق من إسناد كل مهمة إلى شخص محدّد؟'
+   if(answered(key,'2'))return 'كيف يعرف الفريق مَن يتولّى إنجاز المهمة ومَن يتابعها؟'
+   if(answered(key,'3'))return 'في أيّ خطوة تنتقل المسؤولية، وكيف يتأكّد الطرفان من تسليم المهمة؟'
+   if(answered(key,'4'))return 'كيف يعرف الزملاء أن أحدهم بدأ المهمة لتجنّب تكرار العمل؟'
+ }
  if(topic==='skills'&&answered('skillsQ','3'))return 'ما الذي تغيّر في العمل بعد التعيين، ومتى أصبحت المهارة الجديدة مطلوبة؟'
  if(topic==='fund'&&answered('fundQ','5'))return 'أيّ الأنشطة تحتاج إلى قرار مبكر إذا تأخّر تجديد التمويل؟'
  if(topic==='approval'){
